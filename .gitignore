@@ -1,0 +1,13 @@
+# SQLite runtime database (tự động tạo lại từ database/seed.php khi chạy lần đầu)
+database/*.sqlite
+database/*.sqlite-journal
+database/*.sqlite-wal
+database/*.sqlite-shm
+
+# OS & Editor files
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
+.idea/
+*.log

@@ -1,0 +1,127 @@
+# Website Bán Giày – Dép Mapu (Thuần PHP + MySQL/SQLite)
+
+Dự án xây dựng website thương mại điện tử **Giày – dép Mapu** bằng **PHP thuần** (không sử dụng WordPress hay framework nặng), tổ chức theo **kiến trúc Module hóa** gọn gàng cho cả giao diện khách hàng và hệ thống quản trị.
+
+---
+
+## 1. Tính năng nổi bật
+
+### Giao diện khách hàng (Storefront)
+- **Header 3 khối cố định (Sticky Header)**: Logo thương hiệu **MAPU** thiết kế riêng (SVG), thanh menu đa cấp căn giữa (`Trang chủ`, `Giày`, `Dép`, `Sandal`, `Giày thể thao`, `Phụ kiện`, `Tin tức`, `Liên hệ`), thanh tìm kiếm, giỏ hàng và icon tài khoản.
+- **Trang chủ (`/`)**: Hero Banner *School in Style – Stridex Collection*, 5 nhóm danh mục nổi bật, lưới sản phẩm nổi bật kèm **Xem nhanh (Quick View)**, khối giới thiệu *Khám phá Mapu*, tin tức mới nhất, bản đồ cửa hàng tại Hà Nội, thanh 4 cam kết dịch vụ và Footer tối.
+- **Sản phẩm & Danh mục (`/san-pham`, `/danh-muc/<slug>`)**:
+  - Thanh bộ lọc cố định bên trái (Sticky Sidebar): lọc theo **Danh mục cha**, **Khoảng giá** (thanh trượt 2 đầu + ô nhập trực tiếp), **Màu sắc** (8 màu trực quan).
+  - Luôn hiển thị sản phẩm còn hàng (`stock > 0`), hỗ trợ **lọc, sắp xếp và phân trang hoàn toàn bằng AJAX** không tải lại trang.
+- **Chi tiết sản phẩm (`/san-pham/<slug>`)**:
+  - Thư viện ảnh biến thể bên dưới ảnh đại diện chính + phóng to ảnh (Lightbox).
+  - Chọn **Màu sắc** & **Kích thước (Size)** tự động cập nhật **ảnh biến thể, giá bán riêng theo biến thể** và số lượng tồn kho.
+  - Hỗ trợ **Thêm vào giỏ hàng (AJAX)** và **Đặt hàng ngay**, tab Mô tả / Thông tin bổ sung / Đánh giá khách hàng.
+- **Giỏ hàng (`/gio-hang`) & Thanh toán (`/thanh-toan`)**:
+  - Cập nhật số lượng, xóa sản phẩm, áp mã giảm giá (`MAPU10`, `MAPU50K`, `FREESHIP`) mượt mà bằng AJAX.
+  - Thanh toán Chuyển khoản ngân hàng hoặc COD, tự động trừ tồn kho và hiển thị trang xác nhận đơn hàng (`/dat-hang-thanh-cong`).
+- **Tài khoản khách hàng (`/dang-nhap`, `/dang-ky`, `/tai-khoan`)**:
+  - Tách riêng trang Đăng nhập và Đăng ký.
+  - Quản lý Hồ sơ tài khoản, Lịch sử đơn hàng, Địa chỉ giao hàng và mục **Đổi mật khẩu** riêng.
+  - Phân quyền 2 vai trò rõ ràng: **Quản trị viên (`admin`)** và **Khách hàng (`customer`)**. Khi đăng nhập bằng tài khoản Quản trị viên sẽ chuyển thẳng vào trang Quản trị trước, đồng thời vẫn có thể chuyển sang xem và mua sắm trên giao diện cửa hàng.
+- **Tin tức (`/tin-tuc`) & Liên hệ (`/lien-he`)**: Danh sách & chi tiết bài viết có bình luận; biểu mẫu liên hệ lưu trực tiếp vào cơ sở dữ liệu.
+
+### Hệ thống Quản trị thuần PHP (`/quan-tri`)
+- **Thanh điều hướng cố định (`100vh`)** gồm 10 phân hệ độc lập, tách riêng màn hình Danh sách và màn hình Thêm/Sửa:
+  1. **Tổng quan**: KPI doanh thu, sản phẩm bán chạy, đơn chờ duyệt, cảnh báo tồn kho, đơn hàng & đánh giá gần đây.
+  2. **Danh mục**: Quản lý danh mục cha/con, tự động sinh đường dẫn (`slug`) duy nhất.
+  3. **Sản phẩm**: Giao diện tạo/sửa sản phẩm 2 cột hiện đại — tự sinh mã SKU, tải ảnh đại diện & nhiều ảnh biến thể, tạo bảng biến thể và nhập giá riêng theo từng biến thể, tùy chỉnh bảng **Thông tin bổ sung** (`specs_json`), chọn danh mục cha–con tự đồng bộ.
+  4. **Đơn hàng**: Lọc theo trạng thái, đổi trạng thái đơn hàng **tự động lưu AJAX** không cần tải lại trang.
+  5. **Hàng trong kho**: Quản lý tồn kho từng biến thể (lưu bằng AJAX không load lại trang), đồng bộ tổng tồn kho sản phẩm và **xuất báo cáo CSV**.
+  6. **Thống kê doanh thu**: Biểu đồ doanh thu theo ngày với **Chart.js**, bảng chi tiết theo ngày và **xuất báo cáo CSV**.
+  7. **Tài khoản & Phân quyền**: Thêm tài khoản, phân quyền nhanh (tự lưu AJAX), bảo vệ không tự hạ quyền hoặc tự xóa tài khoản đang đăng nhập.
+  8. **Tin tức**: Đăng và xóa bài viết tin tức.
+  9. **Mã giảm giá**: Tạo và quản lý mã giảm theo `%` hoặc số tiền cố định (kiểm tra trùng mã).
+  10. **Liên hệ**: Xem hộp thư liên hệ của khách hàng kèm bộ đếm tin chưa đọc.
+- **Bảo mật & Hiệu năng**:
+  - Ẩn đường dẫn quản trị mặc định (`/wp-admin`, `/wp-login.php`, `/admin` trả về 404 nếu chưa đăng nhập admin).
+  - Chống **Brute Force** (khóa tạm sau 5 lần sai), **CSRF Token**, mã hóa mật khẩu `password_hash`, truy vấn **PDO Prepared Statements** chống SQL Injection, escape đầu ra chống XSS, nén GZIP và `loading="lazy"` cho ảnh.
+
+---
+
+## 2. Cấu trúc thư mục (Modular)
+
+```text
+mapu-shop/
+├── index.php                     # Front Controller điều hướng toàn hệ thống
+├── router.php                    # Router hỗ trợ chạy PHP Built-in Server
+├── .htaccess                     # Cấu hình URL sạch (Apache)
+├── config/
+│   ├── app.php                   # Thông tin cấu hình website
+│   └── database.php              # Kết nối PDO (MySQL/SQLite) & tự động khởi tạo CSDL
+├── database/
+│   ├── mapu_shop.sql             # Script SQL cho MySQL
+│   └── seed.php                  # Dữ liệu mẫu tự động (47 sản phẩm, biến thể, đơn hàng, tin tức)
+├── includes/
+│   ├── helpers.php               # Hàm tiện ích (format tiền/ngày, slug, CSRF, flash...)
+│   ├── auth.php                  # Phiên đăng nhập, phân quyền & chống Brute Force
+│   └── cart.php                  # Nghiệp vụ giỏ hàng & mã giảm giá
+├── api/
+│   └── handlers.php              # API JSON cho AJAX Giỏ hàng & Quick View
+├── assets/
+│   ├── css/                      # style.css (Khách hàng), admin.css (Quản trị)
+│   ├── js/                       # app.js (AJAX bộ lọc, giỏ hàng, biến thể, Quick View)
+│   └── images/                   # logo-mark.svg, banners/, products/, news/
+│
+├── modules/                      # CÁC MODULE GIAO DIỆN KHÁCH HÀNG
+│   ├── layout/                   # header.php, footer.php, trust-strip.php
+│   ├── trang-chu/                # index.php
+│   ├── san-pham/                 # list.php, detail.php
+│   ├── gio-hang/                 # index.php, checkout.php, success.php
+│   ├── tai-khoan/                # index.php, action.php, login.php, register.php,
+│   │                             # profile.php, orders.php, address.php, password.php
+│   ├── tin-tuc/                  # list.php, detail.php
+│   ├── lien-he/                  # index.php
+│   └── thong-tin/                # page.php, 404.php
+│
+└── admin/                        # CÁC MODULE GIAO DIỆN QUẢN TRỊ
+    ├── index.php                 # Khung quản trị & thanh điều hướng cố định
+    ├── actions.php               # Bộ điều phối POST / Xuất CSV
+    └── modules/
+        ├── tong-quan/            # index.php
+        ├── danh-muc/             # index.php, list.php, form.php, action.php
+        ├── san-pham/             # index.php, list.php, form.php, action.php
+        ├── don-hang/             # index.php, action.php
+        ├── kho-hang/             # index.php, action.php
+        ├── doanh-thu/            # index.php, action.php
+        ├── tai-khoan/            # index.php, list.php, form.php, action.php
+        ├── tin-tuc/              # index.php, list.php, form.php, action.php
+        ├── ma-giam-gia/          # index.php, list.php, form.php, action.php
+        └── lien-he/              # index.php, action.php
+```
+
+---
+
+## 3. Yêu cầu hệ thống & Hướng dẫn cài đặt
+
+- **PHP** `>= 8.1` (bật extension `pdo_mysql` hoặc `pdo_sqlite`)
+- **Apache** (XAMPP / Laragon, bật `mod_rewrite`) hoặc **PHP Built-in Server**
+
+### Cách 1: Chạy trên XAMPP / Laragon (Khuyên dùng)
+1. Clone hoặc copy thư mục `mapu-shop` vào `xampp/htdocs/mapu-shop` (hoặc `laragon/www/mapu-shop`).
+2. Bật **Apache** (và **MySQL** nếu dùng MySQL) trong XAMPP Control Panel.
+3. *(Tùy chọn)* Tạo database `mapu_shop` trong phpMyAdmin và import `database/mapu_shop.sql`. Nếu chưa import hoặc chưa bật MySQL, hệ thống sẽ **tự động khởi tạo CSDL và nạp toàn bộ dữ liệu mẫu** ở lần truy cập đầu tiên.
+4. Truy cập trình duyệt: `http://localhost/mapu-shop`
+
+### Cách 2: Chạy nhanh bằng PHP Built-in Server (Không cần XAMPP/MySQL)
+```bash
+cd mapu-shop
+php -S localhost:8000 router.php
+```
+Sau đó mở trình duyệt tại `http://localhost:8000` (hệ thống tự động khởi tạo file `database/mapu.sqlite` kèm dữ liệu mẫu).
+
+---
+
+## 4. Tài khoản & Mã giảm giá mẫu
+
+- **Đăng nhập:** `/dang-nhap`
+  - **Quản trị viên:** `admin` / `admin123`
+  - **Khách hàng:** `khachhang` / `123456`
+- **Mã giảm giá thử nghiệm:**
+  - `MAPU10` — Giảm 10% (đơn từ 300.000 ₫)
+  - `MAPU50K` — Giảm 50.000 ₫ (đơn từ 500.000 ₫)
+  - `FREESHIP` — Giảm 30.000 ₫ (đơn từ 200.000 ₫)

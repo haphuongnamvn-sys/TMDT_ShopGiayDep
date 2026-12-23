@@ -1,0 +1,37 @@
+# Tối ưu tốc độ & bảo mật cho Apache (XAMPP / Laragon / Hosting)
+Options -Indexes
+
+<IfModule mod_rewrite.c>
+    RewriteEngine On
+    # Không rewrite file/thư mục tĩnh có thật
+    RewriteCond %{REQUEST_FILENAME} !-f
+    RewriteCond %{REQUEST_FILENAME} !-d
+    RewriteRule ^ index.php [QSA,L]
+</IfModule>
+
+# Bảo vệ file cấu hình & database không cho truy cập trực tiếp
+<FilesMatch "\.(sqlite|sql|log|ini|env)$">
+    Require all denied
+</FilesMatch>
+
+# Nén GZIP (tương đương Autoptimize / tăng tốc tải trang Chương 4.1)
+<IfModule mod_deflate.c>
+    AddOutputFilterByType DEFLATE text/html text/plain text/xml text/css application/javascript application/json image/svg+xml
+</IfModule>
+
+# Browser Caching cho hình ảnh, CSS, JS
+<IfModule mod_expires.c>
+    ExpiresActive On
+    ExpiresByType image/png "access plus 30 days"
+    ExpiresByType image/jpeg "access plus 30 days"
+    ExpiresByType image/webp "access plus 30 days"
+    ExpiresByType text/css "access plus 7 days"
+    ExpiresByType application/javascript "access plus 7 days"
+</IfModule>
+
+# Header bảo mật cơ bản
+<IfModule mod_headers.c>
+    Header set X-Content-Type-Options "nosniff"
+    Header set X-Frame-Options "SAMEORIGIN"
+    Header set Referrer-Policy "strict-origin-when-cross-origin"
+</IfModule>

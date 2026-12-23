@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40" fill="none">
+  <defs>
+    <linearGradient id="mapuBg" x1="2" y1="2" x2="38" y2="38" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#0d889c"/>
+      <stop offset="55%" stop-color="#086272"/>
+      <stop offset="100%" stop-color="#053d48"/>
+    </linearGradient>
+    <linearGradient id="mapuSwoosh" x1="9.5" y1="29" x2="31.5" y2="27.5" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#fbbf24"/>
+      <stop offset="100%" stop-color="#ea8c2e"/>
+    </linearGradient>
+  </defs>
+  <rect x="1" y="1" width="38" height="38" rx="11" fill="url(#mapuBg)"/>
+  <rect x="1.5" y="1.5" width="37" height="37" rx="10.5" stroke="#ffffff" stroke-opacity="0.18" stroke-width="1"/>
+  <path d="M10 25.5L12.2 10.5H15.8L20 19.8L24.2 10.5H27.8L30 25.5H26.4L25 16L21.2 24H18.8L15 16L13.6 25.5H10Z" fill="#ffffff"/>
+  <path d="M9.5 29.8C15.5 31.8 23.5 30.8 31 27.6C24.4 29 16.4 29.2 10.6 27.8L9.5 29.8Z" fill="url(#mapuSwoosh)"/>
+</svg>
