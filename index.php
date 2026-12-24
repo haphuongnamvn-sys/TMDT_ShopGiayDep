@@ -27,6 +27,9 @@ require_once __DIR__ . '/includes/cart.php';
 
 $pdo = Database::getConnection();
 
+// Đồng bộ giỏ hàng từ CSDL (user_carts) nếu người dùng đang đăng nhập
+cart_sync_session($pdo);
+
 // Phân tích đường dẫn (Route)
 $requestUri = parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH) ?: '/';
 $routePath = $requestUri;

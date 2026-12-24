@@ -120,7 +120,23 @@ function login_user(array $user): void
 
 function logout_user(): void
 {
-    unset($_SESSION['user_id'], $_SESSION['admin_user_id'], $_SESSION['customer_user_id']);
+    $_SESSION = [];
+    if (ini_get('session.use_cookies')) {
+        $params = session_get_cookie_params();
+        setcookie(
+            session_name(),
+            '',
+            time() - 42000,
+            $params['path'] ?? '/',
+            $params['domain'] ?? '',
+            (bool)($params['secure'] ?? false),
+            (bool)($params['httponly'] ?? true)
+        );
+    }
+    if (session_status() === PHP_SESSION_ACTIVE) {
+        session_destroy();
+    }
+    session_start();
     session_regenerate_id(true);
 }
 

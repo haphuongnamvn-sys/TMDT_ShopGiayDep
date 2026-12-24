@@ -168,6 +168,18 @@ class MapuSeeder
                 ip_address VARCHAR(60) NOT NULL,
                 attempted_at DATETIME DEFAULT CURRENT_TIMESTAMP
             )$engine",
+
+            "CREATE TABLE IF NOT EXISTS user_carts (
+                id $ai,
+                user_id INT NOT NULL,
+                product_id INT NOT NULL,
+                variant_id INT NULL,
+                color_name VARCHAR(60) NOT NULL DEFAULT '',
+                size_label VARCHAR(20) NOT NULL DEFAULT '',
+                quantity INT NOT NULL DEFAULT 1,
+                updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+                UNIQUE (user_id, product_id, color_name, size_label)
+            )$engine",
         ];
 
         foreach ($queries as $sql) {

@@ -453,6 +453,9 @@
                     const badge = document.getElementById('headerCartCount');
                     if (badge && typeof data.cart_count !== 'undefined') badge.textContent = data.cart_count;
                     window.showToast(data.message || 'Đã thêm vào giỏ hàng!');
+                } else if (data.require_login) {
+                    window.showToast(data.message || 'Vui lòng đăng nhập để mua sản phẩm.', true);
+                    setTimeout(() => { window.location.href = data.redirect || ((window.MAPU_BASE || '') + '/dang-nhap'); }, 650);
                 } else {
                     window.showToast(data.message || 'Không thể thêm vào giỏ hàng.', true);
                 }
@@ -471,6 +474,9 @@
                     const data = await res.json();
                     if (data.ok) {
                         window.location.href = (window.MAPU_BASE || '') + '/thanh-toan';
+                    } else if (data.require_login) {
+                        window.showToast(data.message || 'Vui lòng đăng nhập để mua sản phẩm.', true);
+                        setTimeout(() => { window.location.href = data.redirect || ((window.MAPU_BASE || '') + '/dang-nhap'); }, 650);
                     } else {
                         pdBuyNowBtn.disabled = false;
                         window.showToast(data.message || 'Không thể đặt hàng sản phẩm này.', true);
@@ -568,6 +574,9 @@
                         if (badge) badge.textContent = jr.cart_count;
                         window.showToast(jr.message);
                         closeQv();
+                    } else if (jr.require_login) {
+                        window.showToast(jr.message || 'Vui lòng đăng nhập để mua sản phẩm.', true);
+                        setTimeout(() => { window.location.href = jr.redirect || ((window.MAPU_BASE || '') + '/dang-nhap'); }, 650);
                     } else {
                         window.showToast(jr.message || 'Lỗi thêm giỏ hàng', true);
                     }

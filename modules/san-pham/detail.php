@@ -22,6 +22,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     $postAction = $_POST['form_action'] ?? '';
     if ($postAction === 'add_to_cart' || $postAction === 'buy_now') {
+        if (!is_logged_in($pdo)) {
+            flash_set('error', 'Vui lòng đăng nhập để mua sản phẩm.');
+            redirect('dang-nhap');
+        }
         $color = trim((string)($_POST['color'] ?? ''));
         $size  = trim((string)($_POST['size'] ?? ''));
         $qty   = max(1, (int)($_POST['qty'] ?? 1));

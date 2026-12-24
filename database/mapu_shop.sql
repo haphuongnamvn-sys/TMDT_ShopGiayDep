@@ -69,6 +69,7 @@ CREATE TABLE IF NOT EXISTS `product_variants` (
   `color_name` VARCHAR(60) NOT NULL,
   `color_hex` VARCHAR(20) NOT NULL DEFAULT '#111111',
   `size_label` VARCHAR(20) NOT NULL DEFAULT '40',
+  `price` INT NULL,
   `stock` INT NOT NULL DEFAULT 5,
   `image` VARCHAR(255) DEFAULT '',
   CONSTRAINT `fk_var_product` FOREIGN KEY (`product_id`) REFERENCES `products`(`id`) ON DELETE CASCADE
@@ -167,4 +168,19 @@ CREATE TABLE IF NOT EXISTS `login_attempts` (
   `id` INT AUTO_INCREMENT PRIMARY KEY,
   `ip_address` VARCHAR(60) NOT NULL,
   `attempted_at` DATETIME DEFAULT CURRENT_TIMESTAMP
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS `user_carts` (
+  `id` INT AUTO_INCREMENT PRIMARY KEY,
+  `user_id` INT NOT NULL,
+  `product_id` INT NOT NULL,
+  `variant_id` INT NULL,
+  `color_name` VARCHAR(60) NOT NULL DEFAULT '',
+  `size_label` VARCHAR(20) NOT NULL DEFAULT '',
+  `quantity` INT NOT NULL DEFAULT 1,
+  `updated_at` DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  UNIQUE KEY `uq_user_cart_item` (`user_id`, `product_id`, `color_name`, `size_label`),
+  CONSTRAINT `fk_uc_user` FOREIGN KEY (`user_id`) REFERENCES `users`(`id`) ON DELETE CASCADE,
+  CONSTRAINT `fk_uc_product` FOREIGN KEY (`product_id`) REFERENCES `products`(`id`) ON DELETE CASCADE,
+  CONSTRAINT `fk_uc_variant` FOREIGN KEY (`variant_id`) REFERENCES `product_variants`(`id`) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

@@ -69,6 +69,6 @@
 <!-- Toast thông báo giỏ hàng -->
 <div class="toast-box" id="toastBox"></div>
 
-<script src="<?= asset('assets/js/app.js') ?>?v=6" defer></script>
+<script src="<?= asset('assets/js/app.js') ?>?v=7" defer></script>
 </body>
 </html>

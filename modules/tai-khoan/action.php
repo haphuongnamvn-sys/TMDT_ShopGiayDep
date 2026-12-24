@@ -25,6 +25,7 @@ if ($action === 'login') {
     if ($found && password_verify($password, $found['password_hash'])) {
         clear_failed_logins($pdo);
         login_user($found);
+        cart_load_for_user($pdo, (int)$found['id']);
         if ($found['role'] === 'admin') {
             flash_set('success', 'Chào mừng ' . ($found['display_name'] ?: $found['username']) . ' (Quản trị viên) đến với trang Quản trị!');
             redirect('quan-tri');

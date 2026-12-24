@@ -3,8 +3,8 @@
  * Header giao diện khách hàng (100% giao diện trắng tinh gọn - không thanh WordPress)
  */
 $catTree = get_category_tree($pdo);
-$cartBadge = cart_count();
 $headerUser = current_customer($pdo);
+$cartBadge = $headerUser ? cart_count() : 0;
 $currentRoute = $routePath ?? '/';
 $flashes = flash_get_all();
 $pageTitle = $pageTitle ?? SITE_NAME . ' – ' . SITE_SLOGAN;

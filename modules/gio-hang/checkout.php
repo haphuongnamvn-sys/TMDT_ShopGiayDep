@@ -2,13 +2,17 @@
 /**
  * Module Giỏ hàng: Đặt hàng & Thanh toán (Checkout)
  */
+$user = current_user($pdo);
+if (!$user) {
+    flash_set('error', 'Vui lòng đăng nhập để đặt hàng.');
+    redirect('dang-nhap');
+}
+
 $cart = cart_get_detailed($pdo);
 if (empty($cart['items'])) {
     flash_set('error', 'Giỏ hàng của bạn đang trống.');
     redirect('gio-hang');
 }
-
-$user = current_user($pdo);
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (!csrf_verify()) {
@@ -94,7 +98,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
 
         $pdo->commit();
-        cart_clear();
+        cart_clear($pdo);
         $_SESSION['last_order_id'] = $orderId;
         redirect('dat-hang-thanh-cong?id=' . $orderId);
     } catch (Throwable $e) {

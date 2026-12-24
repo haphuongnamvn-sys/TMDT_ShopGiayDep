@@ -128,8 +128,54 @@ class Database
             // Đảm bảo bảng product_variants có cột price & dữ liệu giá/ảnh biến thể đầy đủ
             self::ensureVariantPricesAndImages($pdo, $driver);
 
+            // Đảm bảo bảng user_carts tồn tại để lưu giỏ hàng riêng theo từng tài khoản
+            self::ensureUserCartsTable($pdo, $driver);
+
             // Chuyển đổi các tài khoản & dữ liệu mẫu tên riêng cũ sang tên dùng chung (admin / khachhang)
             self::normalizeGenericDemoAccounts($pdo);
+        }
+    }
+
+    private static function ensureUserCartsTable(PDO $pdo, string $driver): void
+    {
+        try {
+            $pdo->query('SELECT 1 FROM user_carts LIMIT 1');
+            return;
+        } catch (PDOException $e) {
+            // Bảng chưa tồn tại -> tạo mới
+        }
+
+        if ($driver === 'sqlite') {
+            $pdo->exec("
+                CREATE TABLE IF NOT EXISTS user_carts (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    user_id INT NOT NULL,
+                    product_id INT NOT NULL,
+                    variant_id INT NULL,
+                    color_name VARCHAR(60) NOT NULL DEFAULT '',
+                    size_label VARCHAR(20) NOT NULL DEFAULT '',
+                    quantity INT NOT NULL DEFAULT 1,
+                    updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+                    UNIQUE (user_id, product_id, color_name, size_label)
+                )
+            ");
+        } else {
+            $pdo->exec("
+                CREATE TABLE IF NOT EXISTS user_carts (
+                    id INT AUTO_INCREMENT PRIMARY KEY,
+                    user_id INT NOT NULL,
+                    product_id INT NOT NULL,
+                    variant_id INT NULL,
+                    color_name VARCHAR(60) NOT NULL DEFAULT '',
+                    size_label VARCHAR(20) NOT NULL DEFAULT '',
+                    quantity INT NOT NULL DEFAULT 1,
+                    updated_at DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                    UNIQUE KEY uq_user_cart_item (user_id, product_id, color_name, size_label),
+                    CONSTRAINT fk_uc_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+                    CONSTRAINT fk_uc_product FOREIGN KEY (product_id) REFERENCES products(id) ON DELETE CASCADE,
+                    CONSTRAINT fk_uc_variant FOREIGN KEY (variant_id) REFERENCES product_variants(id) ON DELETE SET NULL
+                ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+            ");
         }
     }
 

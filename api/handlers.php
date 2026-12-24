@@ -58,6 +58,17 @@ if ($routePath === '/api/cart' && $_SERVER['REQUEST_METHOD'] === 'POST') {
         exit;
     }
 
+    if (!is_logged_in($pdo)) {
+        http_response_code(401);
+        echo json_encode([
+            'ok'            => false,
+            'require_login' => true,
+            'redirect'      => url('dang-nhap'),
+            'message'       => 'Vui lòng đăng nhập để mua sản phẩm.',
+        ], JSON_UNESCAPED_UNICODE);
+        exit;
+    }
+
     $action = $_POST['action'] ?? '';
     if ($action === 'add') {
         $pid   = (int)($_POST['product_id'] ?? 0);
@@ -96,7 +107,7 @@ if ($routePath === '/api/cart' && $_SERVER['REQUEST_METHOD'] === 'POST') {
     if ($action === 'update') {
         $key = (string)($_POST['key'] ?? '');
         $qty = (int)($_POST['qty'] ?? 1);
-        cart_update($key, $qty);
+        cart_update($key, $qty, $pdo);
         $payload = $buildCartPayload();
         $msg = $qty <= 0 ? 'Đã xóa sản phẩm khỏi giỏ hàng.' : 'Đã cập nhật số lượng.';
         echo json_encode(['ok' => true, 'message' => $msg, 'cart' => $payload], JSON_UNESCAPED_UNICODE);
@@ -105,7 +116,7 @@ if ($routePath === '/api/cart' && $_SERVER['REQUEST_METHOD'] === 'POST') {
 
     if ($action === 'remove') {
         $key = (string)($_POST['key'] ?? '');
-        cart_remove($key);
+        cart_remove($key, $pdo);
         $payload = $buildCartPayload();
         echo json_encode(['ok' => true, 'message' => 'Đã xóa sản phẩm khỏi giỏ hàng.', 'cart' => $payload], JSON_UNESCAPED_UNICODE);
         exit;

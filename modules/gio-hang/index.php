@@ -2,6 +2,14 @@
 /**
  * Module Giỏ hàng: Xem giỏ hàng, cập nhật số lượng & áp mã giảm giá
  */
+if (!is_logged_in($pdo)) {
+    cart_clear();
+    if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+        flash_set('error', 'Vui lòng đăng nhập để mua sản phẩm.');
+        redirect('dang-nhap');
+    }
+}
+
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (!csrf_verify()) {
         flash_set('error', 'Phiên làm việc hết hạn, vui lòng thử lại.');
@@ -10,11 +18,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     $action = $_POST['action'] ?? '';
     if ($action === 'update_qty') {
-        cart_update((string)($_POST['key'] ?? ''), (int)($_POST['qty'] ?? 1));
+        cart_update((string)($_POST['key'] ?? ''), (int)($_POST['qty'] ?? 1), $pdo);
         redirect('gio-hang');
     }
     if ($action === 'remove') {
-        cart_remove((string)($_POST['key'] ?? ''));
+        cart_remove((string)($_POST['key'] ?? ''), $pdo);
         flash_set('success', 'Đã xóa sản phẩm khỏi giỏ hàng.');
         redirect('gio-hang');
     }
