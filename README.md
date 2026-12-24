@@ -55,26 +55,32 @@ TMDT_ShopGiayDep/
 ├── config/
 │   ├── app.php                   # Thông tin cấu hình website
 │   ├── database.php              # Kết nối PDO MySQL & tự động khởi tạo CSDL chuẩn 3NF
-│   └── sepay.php                 # Cấu hình cổng thanh toán SePay / VietQR
+│   ├── sepay.php                 # Cấu hình cổng thanh toán SePay / VietQR
+│   ├── chatbot.php               # Cấu hình Chatbot AI (Google Gemini API)
+│   └── chatbot.local.example.php # File mẫu chứa GEMINI_API_KEY cục bộ
 ├── database/
-│   ├── mapu_shop.sql             # Script SQL cho MySQL
+│   ├── mapu_shop.sql             # Script SQL chuẩn 3NF cho MySQL (17 bảng)
 │   └── seed.php                  # Dữ liệu mẫu tự động (47 sản phẩm, biến thể, đơn hàng, tin tức)
 ├── includes/
 │   ├── helpers.php               # Hàm tiện ích (format tiền/ngày, slug, CSRF, flash...)
 │   ├── auth.php                  # Phiên đăng nhập, phân quyền & chống Brute Force
-│   └── cart.php                  # Nghiệp vụ giỏ hàng & mã giảm giá
+│   ├── cart.php                  # Nghiệp vụ giỏ hàng bền vững (user_carts) & mã giảm giá
+│   └── sepay.php                 # Xử lý tạo giao dịch, chữ ký & xác thực thanh toán SePay
 ├── api/
-│   └── handlers.php              # API JSON cho AJAX Giỏ hàng, Quick View & SePay IPN
+│   ├── handlers.php              # API JSON cho AJAX Giỏ hàng & Quick View
+│   ├── chatbot.php               # API Chatbot AI tư vấn sản phẩm (Gemini + dữ liệu MySQL)
+│   ├── sepay-ipn.php             # Webhook IPN nhận thông báo thanh toán tự động từ SePay
+│   └── payment-status.php        # API kiểm tra trạng thái thanh toán đơn hàng theo thời gian thực
 ├── assets/
-│   ├── css/                      # style.css (Khách hàng), admin.css (Quản trị)
-│   ├── js/                       # app.js (AJAX bộ lọc, giỏ hàng, biến thể, Quick View)
+│   ├── css/                      # style.css (Khách hàng), admin.css (Quản trị), chatbot.css
+│   ├── js/                       # app.js (AJAX bộ lọc, giỏ hàng, Quick View), chatbot.js
 │   └── images/                   # logo-mark.svg, banners/, products/, news/
 │
 ├── modules/                      # CÁC MODULE GIAO DIỆN KHÁCH HÀNG
-│   ├── layout/                   # header.php, footer.php, trust-strip.php
+│   ├── layout/                   # header.php, footer.php, trust-strip.php, chatbot-widget.php
 │   ├── trang-chu/                # index.php
 │   ├── san-pham/                 # list.php, detail.php
-│   ├── gio-hang/                 # index.php, checkout.php, success.php
+│   ├── gio-hang/                 # index.php, checkout.php, sepay-redirect.php, success.php
 │   ├── tai-khoan/                # index.php, action.php, login.php, register.php,
 │   │                             # profile.php, orders.php, address.php, password.php
 │   ├── tin-tuc/                  # list.php, detail.php
@@ -87,7 +93,7 @@ TMDT_ShopGiayDep/
     └── modules/
         ├── tong-quan/            # index.php
         ├── danh-muc/             # index.php, list.php, form.php, action.php
-        ├── san-pham/             # index.php, list.php, form.php, action.php
+        ├── san-pham/             # index.php, list.php, form.php, inventory.php, action.php
         ├── don-hang/             # index.php, action.php
         ├── kho-hang/             # index.php, action.php
         ├── doanh-thu/            # index.php, action.php
