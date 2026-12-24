@@ -26,6 +26,7 @@ Dự án xây dựng website thương mại điện tử **Giày – dép Mapu**
   - Quản lý Hồ sơ tài khoản, Lịch sử đơn hàng, Địa chỉ giao hàng và mục **Đổi mật khẩu** riêng.
   - Phân quyền 2 vai trò rõ ràng: **Quản trị viên (`admin`)** và **Khách hàng (`customer`)**. Khi đăng nhập bằng tài khoản Quản trị viên sẽ chuyển thẳng vào trang Quản trị trước, đồng thời vẫn có thể chuyển sang xem và mua sắm trên giao diện cửa hàng.
 - **Tin tức (`/tin-tuc`) & Liên hệ (`/lien-he`)**: Danh sách & chi tiết bài viết có bình luận; biểu mẫu liên hệ lưu trực tiếp vào cơ sở dữ liệu.
+- **Chatbot AI Tư vấn sản phẩm (`/api/chatbot`)**: Tích hợp trực tiếp **Google Gemini API** kết hợp đọc dữ liệu thật từ MySQL `mapu_shop` (danh mục, sản phẩm còn hàng, màu/size, khoảng giá biến thể và mã giảm giá). Trả về lời tư vấn kèm **thẻ sản phẩm gợi ý** (ảnh, giá, link bấm thẳng vào trang chi tiết) và lưu lịch sử trò chuyện trong `localStorage` (giữ nguyên 17 bảng CSDL chuẩn 3NF).
 
 ### Hệ thống Quản trị thuần PHP (`/quan-tri`)
 - **Thanh điều hướng cố định (`100vh`)** gồm 10 phân hệ độc lập, tách riêng màn hình Danh sách và màn hình Thêm/Sửa:
@@ -138,3 +139,11 @@ php -S localhost:8000 router.php
   - `MAPU10` — Giảm 10% (đơn từ 300.000 ₫)
   - `MAPU50K` — Giảm 50.000 ₫ (đơn từ 500.000 ₫)
   - `FREESHIP` — Giảm 30.000 ₫ (đơn từ 200.000 ₫)
+
+---
+
+## 6. Cấu hình Chatbot AI (Google Gemini API)
+
+1. Lấy API Key miễn phí tại `https://aistudio.google.com/apikey`.
+2. Copy `config/chatbot.local.example.php` thành `config/chatbot.local.php` (file này đã có trong `.gitignore` nên không bị đẩy lên GitHub).
+3. Dán API Key vào dòng `define('GEMINI_API_KEY', '...');` trong `config/chatbot.local.php`, sau đó mở web và bấm nút **Tư vấn AI** ở góc phải dưới màn hình.

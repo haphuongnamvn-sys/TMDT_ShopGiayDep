@@ -5,3 +5,6 @@ desktop.ini
 .vscode/
 .idea/
 *.log
+
+# Local secrets (Gemini API Key)
+config/chatbot.local.php

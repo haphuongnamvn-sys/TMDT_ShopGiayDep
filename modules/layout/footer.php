@@ -69,6 +69,9 @@
 <!-- Toast thông báo giỏ hàng -->
 <div class="toast-box" id="toastBox"></div>
 
+<?php require __DIR__ . '/chatbot-widget.php'; ?>
+
 <script src="<?= asset('assets/js/app.js') ?>?v=7" defer></script>
+<script src="<?= asset('assets/js/chatbot.js') ?>?v=5" defer></script>
 </body>
 </html>

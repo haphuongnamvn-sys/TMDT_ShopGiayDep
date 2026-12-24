@@ -22,6 +22,7 @@ $pageDesc  = $pageDesc ?? 'Website bán giày dép chính hãng Giày - dép Map
     <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:ital,wght@0,400;0,500;0,600;0,700;0,800;1,400&display=swap" rel="stylesheet">
     <link rel="icon" type="image/svg+xml" href="<?= asset('assets/images/logo-mark.svg') ?>?v=1">
     <link rel="stylesheet" href="<?= asset('assets/css/style.css') ?>?v=26">
+    <link rel="stylesheet" href="<?= asset('assets/css/chatbot.css') ?>?v=5">
     <script>window.MAPU_BASE = <?= json_encode(BASE_URL) ?>; window.MAPU_CSRF = <?= json_encode(csrf_token()) ?>;</script>
 </head>
 <body>

@@ -85,8 +85,13 @@ if ($routePath === '/quan-tri' || str_starts_with($routePath, '/quan-tri/')) {
 }
 
 // =====================================================================
-// API JSON (AJAX Giỏ hàng, Quick View, Mã giảm giá)
+// API JSON (AJAX Giỏ hàng, Quick View, Mã giảm giá, Chatbot AI)
 // =====================================================================
+if ($routePath === '/api/chatbot') {
+    require __DIR__ . '/api/chatbot.php';
+    exit;
+}
+
 if ($routePath === '/api/cart' || $routePath === '/api/quick-view') {
     require __DIR__ . '/api/handlers.php';
     exit;

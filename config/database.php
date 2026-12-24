@@ -114,6 +114,14 @@ class Database
         if (!self::tableExists($pdo, 'categories')) {
             require_once __DIR__ . '/../database/seed.php';
             MapuSeeder::initialize($pdo);
+            if (session_status() === PHP_SESSION_ACTIVE) {
+                $_SESSION['mapu_db_3nf_checked'] = true;
+            }
+            return;
+        }
+
+        // Chỉ kiểm tra chuẩn hóa 3NF một lần mỗi phiên (tránh truy vấn information_schema lặp lại gây lỗi MySQL 2006 trên XAMPP)
+        if (session_status() === PHP_SESSION_ACTIVE && !empty($_SESSION['mapu_db_3nf_checked'])) {
             return;
         }
 
@@ -147,6 +155,10 @@ class Database
 
         // 5. Chuyển đổi tài khoản demo tên riêng cũ sang tên dùng chung
         self::normalizeGenericDemoAccounts($pdo);
+
+        if (session_status() === PHP_SESSION_ACTIVE) {
+            $_SESSION['mapu_db_3nf_checked'] = true;
+        }
     }
 
     private static function ensureNormalized3NFSchema(PDO $pdo): void
