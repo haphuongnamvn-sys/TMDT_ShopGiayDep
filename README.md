@@ -26,7 +26,7 @@ Dự án xây dựng website thương mại điện tử **Giày – dép Mapu**
   - Quản lý Hồ sơ tài khoản, Lịch sử đơn hàng, Địa chỉ giao hàng và mục **Đổi mật khẩu** riêng.
   - Phân quyền 2 vai trò rõ ràng: **Quản trị viên (`admin`)** và **Khách hàng (`customer`)**. Khi đăng nhập bằng tài khoản Quản trị viên sẽ chuyển thẳng vào trang Quản trị trước, đồng thời vẫn có thể chuyển sang xem và mua sắm trên giao diện cửa hàng.
 - **Tin tức (`/tin-tuc`) & Liên hệ (`/lien-he`)**: Danh sách & chi tiết bài viết có bình luận; biểu mẫu liên hệ lưu trực tiếp vào cơ sở dữ liệu.
-- **Chatbot AI Tư vấn sản phẩm (`/api/chatbot`)**: Tích hợp trực tiếp **Google Gemini API** kết hợp đọc dữ liệu thật từ MySQL `mapu_shop` (danh mục, sản phẩm còn hàng, màu/size, khoảng giá biến thể và mã giảm giá). Trả về lời tư vấn kèm **thẻ sản phẩm gợi ý** (ảnh, giá, link bấm thẳng vào trang chi tiết) và lưu lịch sử trò chuyện trong `localStorage` (giữ nguyên 17 bảng CSDL chuẩn 3NF).
+- **Chatbot AI Tư vấn sản phẩm (`/api/chatbot`)**: Tích hợp trực tiếp **Google Gemini API** kết hợp đọc dữ liệu thật từ MySQL `mapu_shop` (danh mục, sản phẩm còn hàng, màu/size, khoảng giá biến thể và mã giảm giá). Trả về lời tư vấn kèm **thẻ sản phẩm gợi ý** (ảnh, giá, link bấm thẳng vào trang chi tiết) và lưu lịch sử trò chuyện trong `localStorage` (không tạo thêm bảng phụ trong CSDL).
 
 ### Hệ thống Quản trị thuần PHP (`/quan-tri`)
 - **Thanh điều hướng cố định (`100vh`)** gồm các phân hệ độc lập, tách riêng màn hình Danh sách và màn hình Thêm/Sửa:
@@ -59,7 +59,7 @@ TMDT_ShopGiayDep/
 │   ├── chatbot.php               # Cấu hình Chatbot AI (Google Gemini API)
 │   └── chatbot.local.example.php # File mẫu chứa GEMINI_API_KEY cục bộ
 ├── database/
-│   ├── mapu_shop.sql             # Script SQL chuẩn 3NF cho MySQL (17 bảng)
+│   ├── mapu_shop.sql             # Script SQL chuẩn 3NF cho MySQL (18 bảng)
 │   └── seed.php                  # Dữ liệu mẫu tự động (47 sản phẩm, biến thể, đơn hàng, tin tức)
 ├── includes/
 │   ├── helpers.php               # Hàm tiện ích (format tiền/ngày, slug, CSRF, flash...)
@@ -95,7 +95,7 @@ TMDT_ShopGiayDep/
         ├── danh-muc/             # index.php, list.php, form.php, action.php
         ├── san-pham/             # index.php, list.php, form.php, inventory.php, action.php
         ├── don-hang/             # index.php, action.php
-        ├── kho-hang/             # index.php, action.php
+        ├── kho-hang/             # index.php, action.php (xử lý lưu tồn kho AJAX & xuất CSV)
         ├── doanh-thu/            # index.php, action.php
         ├── tai-khoan/            # index.php, list.php, form.php, action.php
         ├── tin-tuc/              # index.php, list.php, form.php, action.php
@@ -107,24 +107,27 @@ TMDT_ShopGiayDep/
 
 ## 3. Thiết kế Cơ sở dữ liệu (Chuẩn hóa 1NF → 2NF → 3NF)
 
-CSDL gồm **17 bảng quan hệ** trong `database/mapu_shop.sql`, được chuẩn hóa đầy đủ khóa chính / khóa ngoại (và tự động di trú mượt nếu nâng cấp từ bản cũ):
+CSDL gồm **18 bảng quan hệ** trong `database/mapu_shop.sql`, được chuẩn hóa đầy đủ khóa chính / khóa ngoại (và tự động di trú mượt nếu nâng cấp từ bản cũ):
 - **Đạt 1NF**: Loại bỏ hoàn toàn các cột lưu chuỗi JSON (`gallery_json`, `specs_json`) bằng 2 bảng con `product_images` và `product_specs`.
 - **Đạt 2NF**: Bảng trung gian N–N `product_categories(product_id, category_id)` không có thuộc tính phụ thuộc bộ phận.
-- **Đạt 3NF**: Tách bảng danh mục màu `colors(id, name, hex_code)` cho `product_variants(color_id)` để loại bỏ phụ thuộc bắc cầu `color_name → color_hex`; chuẩn hóa `user_carts(user_id, product_id, variant_id, quantity)`; bổ sung đầy đủ khóa ngoại (`orders.coupon_id`, `order_items.product_id/variant_id`, `reviews.user_id`, `posts.author_id`, `post_comments.user_id`).
+- **Đạt 3NF**: Tách bảng danh mục màu `colors(id, name, hex_code)` cho `product_variants(color_id)` để loại bỏ phụ thuộc bắc cầu `color_name → color_hex`; chuẩn hóa `user_carts(user_id, product_id, variant_id, quantity)`; bổ sung bảng `payment_logs(order_id)` lưu nhật ký giao dịch webhook SePay IPN và đầy đủ khóa ngoại (`orders.coupon_id`, `order_items.product_id/variant_id`, `reviews.user_id`, `posts.author_id`, `post_comments.user_id`).
 - Các cột địa chỉ giao hàng và giá trên `orders` / `order_items` được giữ làm **Snapshot hóa đơn** tại thời điểm giao dịch theo đúng chuẩn nghiệp vụ TMĐT.
 
 ---
 
 ## 4. Yêu cầu hệ thống & Hướng dẫn cài đặt
 
-- **PHP** `>= 8.0` (bật extension `pdo_mysql`)
+- **PHP** `>= 8.0` (bật các extension `pdo_mysql`, `curl`, `openssl`)
 - **MySQL / MariaDB** (tích hợp sẵn trong **XAMPP** / Laragon)
 - **Apache** (bật `mod_rewrite`) hoặc **PHP Built-in Server**
 
 ### Cách 1: Chạy trên XAMPP / Laragon (Khuyên dùng)
-1. Clone hoặc copy thư mục dự án vào `xampp/htdocs/TMDT_ShopGiayDep` (hoặc `laragon/www/TMDT_ShopGiayDep`).
+1. Clone dự án vào thư mục webroot (`xampp/htdocs/` hoặc `laragon/www/`):
+   ```bash
+   git clone https://github.com/haphuongnamvn-sys/TMDT_ShopGiayDep.git
+   ```
 2. Mở **XAMPP Control Panel**, bấm **Start** cả **Apache** và **MySQL** (kiểm tra cổng MySQL `3307`/`3306` trong `config/database.php` cho khớp với máy của bạn).
-3. *(Tùy chọn)* Import `database/mapu_shop.sql` vào phpMyAdmin. Nếu chưa tạo database `mapu_shop`, hệ thống sẽ **tự động tạo database, tạo đủ 17 bảng chuẩn 3NF và nạp toàn bộ dữ liệu mẫu** ở lần truy cập đầu tiên.
+3. *(Tùy chọn)* Import `database/mapu_shop.sql` vào phpMyAdmin. Nếu chưa tạo database `mapu_shop`, hệ thống sẽ **tự động tạo database, tạo đủ 18 bảng chuẩn 3NF và nạp toàn bộ dữ liệu mẫu** ở lần truy cập đầu tiên.
 4. Truy cập trình duyệt: `http://localhost/TMDT_ShopGiayDep` (hoặc `http://localhost:8080/TMDT_ShopGiayDep` nếu Apache chạy cổng `8080`).
 
 ### Cách 2: Chạy bằng PHP Built-in Server (kết nối MySQL XAMPP)
