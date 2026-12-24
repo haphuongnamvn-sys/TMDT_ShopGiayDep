@@ -61,12 +61,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $status = ($payment === 'bank_transfer') ? 'on_hold' : 'processing';
 
         $stmt = $pdo->prepare("
-            INSERT INTO orders (order_code, user_id, customer_name, customer_email, customer_phone, shipping_address, shipping_city, payment_method, coupon_code, discount_amount, subtotal, total, status, note)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            INSERT INTO orders (order_code, user_id, coupon_id, customer_name, customer_email, customer_phone, shipping_address, shipping_city, payment_method, coupon_code, discount_amount, subtotal, total, status, note)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         ");
         $stmt->execute([
             $orderCode,
             $user ? (int)$user['id'] : null,
+            $cart['coupon_id'] ?? null,
             $name, $email, $phone, $address, $city,
             $payment,
             $cart['coupon_code'],

@@ -15,9 +15,7 @@ if ($routePath === '/api/quick-view') {
         exit;
     }
 
-    $vStmt = $pdo->prepare("SELECT * FROM product_variants WHERE product_id = ? ORDER BY id ASC");
-    $vStmt->execute([$id]);
-    $variants = $vStmt->fetchAll();
+    $variants = get_product_variants($pdo, $id);
 
     $cStmt = $pdo->prepare("SELECT c.name, c.slug FROM categories c JOIN product_categories pc ON pc.category_id = c.id WHERE pc.product_id = ?");
     $cStmt->execute([$id]);

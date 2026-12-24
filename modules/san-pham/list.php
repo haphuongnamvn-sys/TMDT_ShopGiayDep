@@ -42,16 +42,19 @@ $parentCats = $pdo->query("
     ORDER BY c.sort_order ASC, c.id ASC
 ")->fetchAll();
 
-$filterColors = [
-    ['name' => 'Trắng',       'hex' => '#FFFFFF'],
-    ['name' => 'Đen',         'hex' => '#111111'],
-    ['name' => 'Xanh dương',  'hex' => '#2563EB'],
-    ['name' => 'Xám',         'hex' => '#6B7280'],
-    ['name' => 'Nâu',         'hex' => '#8B6248'],
-    ['name' => 'Nâu đậm',     'hex' => '#4A2C1D'],
-    ['name' => 'Xanh lá cây', 'hex' => '#16A34A'],
-    ['name' => 'Xanh lá đậm', 'hex' => '#14535E'],
-];
+$filterColors = $pdo->query("SELECT name, hex_code AS hex FROM colors ORDER BY id ASC LIMIT 12")->fetchAll();
+if (empty($filterColors)) {
+    $filterColors = [
+        ['name' => 'Trắng',       'hex' => '#FFFFFF'],
+        ['name' => 'Đen',         'hex' => '#111111'],
+        ['name' => 'Xanh dương',  'hex' => '#2563EB'],
+        ['name' => 'Xám',         'hex' => '#6B7280'],
+        ['name' => 'Nâu',         'hex' => '#8B6248'],
+        ['name' => 'Nâu đậm',     'hex' => '#4A2C1D'],
+        ['name' => 'Xanh lá cây', 'hex' => '#16A34A'],
+        ['name' => 'Xanh lá đậm', 'hex' => '#14535E'],
+    ];
+}
 
 $hasActiveFilters = ($minPrice !== null && $minPrice > 0)
     || ($maxPrice !== null)
@@ -111,7 +114,7 @@ if (!empty($selectedCats)) {
 
 if (!empty($selectedColors)) {
     $colIn = implode(',', array_fill(0, count($selectedColors), '?'));
-    $where[] = "EXISTS (SELECT 1 FROM product_variants pv WHERE pv.product_id = p.id AND pv.color_name IN ($colIn))";
+    $where[] = "EXISTS (SELECT 1 FROM product_variants pv JOIN colors c ON c.id = pv.color_id WHERE pv.product_id = p.id AND c.name IN ($colIn))";
     foreach ($selectedColors as $col) {
         $params[] = $col;
     }

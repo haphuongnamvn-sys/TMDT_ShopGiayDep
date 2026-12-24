@@ -72,9 +72,7 @@ if (!$bcParentCat && $bcChildCat) {
     $bcParentCat = $pLookup->fetch() ?: null;
 }
 
-$vStmt = $pdo->prepare("SELECT * FROM product_variants WHERE product_id = ? ORDER BY id ASC");
-$vStmt->execute([$pid]);
-$variants = $vStmt->fetchAll();
+$variants = get_product_variants($pdo, $pid);
 
 $colors = [];
 $sizes = [];
@@ -91,10 +89,7 @@ foreach ($variants as $v) {
     }
 }
 
-$gallery = json_decode((string)$product['gallery_json'], true);
-if (!is_array($gallery) || empty($gallery)) {
-    $gallery = [$product['image']];
-}
+$gallery = get_product_images($pdo, $pid, (string)$product['image']);
 
 $thumbItems = [];
 $seenThumbs = [];
@@ -127,7 +122,7 @@ foreach ($variants as $v) {
     }
 }
 
-$specs = json_decode((string)$product['specs_json'], true) ?: [];
+$specs = get_product_specs($pdo, $pid);
 
 $rStmt = $pdo->prepare("SELECT * FROM reviews WHERE product_id = ? ORDER BY created_at DESC, id DESC");
 $rStmt->execute([$pid]);

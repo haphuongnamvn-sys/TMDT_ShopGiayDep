@@ -17,22 +17,14 @@ foreach ($allCats as $c) {
 
 $existingGallery = [];
 if ($editProd) {
-    $decodedGal = json_decode((string)($editProd['gallery_json'] ?? ''), true);
-    if (is_array($decodedGal)) {
-        foreach ($decodedGal as $gPath) {
-            if ($gPath && $gPath !== $editProd['image'] && !in_array($gPath, $existingGallery, true)) {
-                $existingGallery[] = $gPath;
-            }
+    foreach (get_product_images($pdo, (int)$editProd['id']) as $gPath) {
+        if ($gPath && $gPath !== $editProd['image'] && !in_array($gPath, $existingGallery, true)) {
+            $existingGallery[] = $gPath;
         }
     }
 }
 
-$editProdVars = [];
-if ($editProd) {
-    $evStmt = $pdo->prepare("SELECT * FROM product_variants WHERE product_id = ? ORDER BY id ASC");
-    $evStmt->execute([(int)$editProd['id']]);
-    $editProdVars = $evStmt->fetchAll();
-}
+$editProdVars = $editProd ? get_product_variants($pdo, (int)$editProd['id']) : [];
 
 $defaultColorsCsv = !empty($editProdVars)
     ? implode(', ', array_unique(array_column($editProdVars, 'color_name')))
@@ -41,8 +33,8 @@ $defaultSizesCsv = !empty($editProdVars)
     ? implode(', ', array_unique(array_column($editProdVars, 'size_label')))
     : '39, 40, 41, 42';
 
-$decodedSpecs = $editProd ? json_decode((string)($editProd['specs_json'] ?? ''), true) : null;
-if (!is_array($decodedSpecs) || empty($decodedSpecs)) {
+$decodedSpecs = $editProd ? get_product_specs($pdo, (int)$editProd['id']) : [];
+if (empty($decodedSpecs)) {
     $editSpecsList = [
         'Thương hiệu' => SITE_NAME,
         'Màu sắc'     => $defaultColorsCsv,

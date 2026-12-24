@@ -3,9 +3,10 @@
  * Module Quản trị: Hàng trong kho (Tồn kho theo Sản phẩm / Biến thể)
  */
 $invRows = $pdo->query("
-    SELECT pv.id AS variant_id, p.name, p.sku, p.slug, pv.color_name, pv.size_label, pv.stock
+    SELECT pv.id AS variant_id, p.name, p.sku, p.slug, c.name AS color_name, pv.size_label, pv.stock
     FROM product_variants pv
     JOIN products p ON p.id = pv.product_id
+    JOIN colors c ON c.id = pv.color_id
     ORDER BY pv.stock ASC, p.id ASC
     LIMIT 120
 ")->fetchAll();

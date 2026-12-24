@@ -1,6 +1,6 @@
 <?php
 /**
- * Xử lý POST (Thêm / Sửa / Xóa) cho Module Sản phẩm
+ * Xử lý POST (Thêm / Sửa / Xóa) cho Module Sản phẩm (CSDL chuẩn 3NF)
  */
 if ($act === 'save_product') {
     $id       = (int)($_POST['id'] ?? 0);
@@ -56,7 +56,7 @@ if ($act === 'save_product') {
         }
     }
 
-    // Xử lý thư viện ảnh biến thể
+    // Xử lý thư viện ảnh biến thể (lưu sang bảng product_images chuẩn 1NF)
     $galleryList = [$imgPath];
     $keptGallery = (array)($_POST['existing_gallery'] ?? []);
     foreach ($keptGallery as $gItem) {
@@ -85,7 +85,6 @@ if ($act === 'save_product') {
             }
         }
     }
-    $galleryJson = json_encode($galleryList, JSON_UNESCAPED_UNICODE);
 
     if ($name !== '') {
         // Giữ nguyên tồn kho hiện có khi sửa sản phẩm (tồn kho quản lý tại mục Hàng trong kho)
@@ -98,9 +97,7 @@ if ($act === 'save_product') {
             if ($fetchedStock !== false) {
                 $existingProdStock = max(0, (int)$fetchedStock);
             }
-            $evStmt = $pdo->prepare("SELECT color_name, size_label, stock FROM product_variants WHERE product_id = ?");
-            $evStmt->execute([$id]);
-            foreach ($evStmt->fetchAll() as $evRow) {
+            foreach (get_product_variants($pdo, $id) as $evRow) {
                 $evKey = mb_strtolower(trim((string)$evRow['color_name']), 'UTF-8') . '|' . mb_strtolower(trim((string)$evRow['size_label']), 'UTF-8');
                 $existingVarStockMap[$evKey] = max(0, (int)$evRow['stock']);
             }
@@ -111,26 +108,28 @@ if ($act === 'save_product') {
         $varSizes  = (array)($_POST['var_size'] ?? []);
         $varPrices = (array)($_POST['var_price'] ?? []);
         $customVariants = [];
-        $hexMap = ['Đen'=>'#111111','Trắng'=>'#FFFFFF','Xanh dương'=>'#2563EB','Xám'=>'#6B7280','Nâu'=>'#8B6248','Nâu đậm'=>'#4A2C1D','Xanh lá cây'=>'#16A34A','Xanh lá đậm'=>'#14535E'];
-
+        $seenVarKeys = [];
         $colorImgOrder = [];
+
         for ($vi = 0; $vi < count($varColors); $vi++) {
             $vc = trim((string)($varColors[$vi] ?? ''));
             $vs = trim((string)($varSizes[$vi] ?? ''));
             if ($vc === '' && $vs === '') continue;
             if ($vc === '') $vc = 'Mặc định';
             if ($vs === '') $vs = 'Freesize';
+            $vKey = mb_strtolower($vc, 'UTF-8') . '|' . mb_strtolower($vs, 'UTF-8');
+            if (isset($seenVarKeys[$vKey])) continue;
+            $seenVarKeys[$vKey] = true;
+
             if (!isset($colorImgOrder[$vc])) {
                 $colorImgOrder[$vc] = count($colorImgOrder);
             }
             $vp = max(0, (int)($varPrices[$vi] ?? $price));
             if ($vp <= 0) $vp = $price;
-            $vKey = mb_strtolower($vc, 'UTF-8') . '|' . mb_strtolower($vs, 'UTF-8');
             $vst = array_key_exists($vKey, $existingVarStockMap) ? $existingVarStockMap[$vKey] : 10;
             $vImg = $galleryList[$colorImgOrder[$vc]] ?? $imgPath;
             $customVariants[] = [
                 'color' => $vc,
-                'hex'   => $hexMap[$vc] ?? '#222222',
                 'size'  => $vs,
                 'price' => $vp,
                 'stock' => $vst,
@@ -138,7 +137,7 @@ if ($act === 'save_product') {
             ];
         }
 
-        // Xây dựng Thông tin bổ sung (specs_json)
+        // Xây dựng Thông tin bổ sung (lưu sang bảng product_specs chuẩn 1NF)
         $fallbackColors = array_values(array_filter(array_map('trim', explode(',', (string)($_POST['colors_csv'] ?? 'Đen, Trắng')))));
         $fallbackSizes  = array_values(array_filter(array_map('trim', explode(',', (string)($_POST['sizes_csv'] ?? '39, 40, 41, 42')))));
         $actualColors   = !empty($customVariants) ? array_values(array_unique(array_column($customVariants, 'color'))) : $fallbackColors;
@@ -173,7 +172,6 @@ if ($act === 'save_product') {
                 'Bảo hành'    => 'Đổi size trong 7 ngày, bảo hành keo chỉ 6 tháng',
             ];
         }
-        $specsJson = json_encode($specsArr, JSON_UNESCAPED_UNICODE);
 
         if (!empty($customVariants)) {
             $stock = array_sum(array_column($customVariants, 'stock'));
@@ -184,37 +182,55 @@ if ($act === 'save_product') {
         }
 
         if ($id > 0) {
-            $stmt = $pdo->prepare("UPDATE products SET name=?, slug=?, sku=?, price=?, stock=?, is_featured=?, status=?, short_desc=?, description=?, specs_json=?, image=?, gallery_json=? WHERE id=?");
-            $stmt->execute([$name, $slug, $sku, $price, $stock, $featured, $status, $short, $desc, $specsJson, $imgPath, $galleryJson, $id]);
+            $stmt = $pdo->prepare("UPDATE products SET name=?, slug=?, sku=?, price=?, stock=?, is_featured=?, status=?, short_desc=?, description=?, image=? WHERE id=?");
+            $stmt->execute([$name, $slug, $sku, $price, $stock, $featured, $status, $short, $desc, $imgPath, $id]);
             $prodId = $id;
 
             if (!empty($customVariants)) {
                 $pdo->prepare("DELETE FROM product_variants WHERE product_id = ?")->execute([$prodId]);
-                $vIns = $pdo->prepare("INSERT INTO product_variants (product_id, color_name, color_hex, size_label, price, stock, image) VALUES (?, ?, ?, ?, ?, ?, ?)");
+                $vIns = $pdo->prepare("INSERT INTO product_variants (product_id, color_id, size_label, price, stock, image) VALUES (?, ?, ?, ?, ?, ?)");
                 foreach ($customVariants as $cv) {
-                    $vIns->execute([$prodId, $cv['color'], $cv['hex'], $cv['size'], $cv['price'], $cv['stock'], $cv['image']]);
+                    $cid = get_or_create_color_id($pdo, $cv['color']);
+                    $vIns->execute([$prodId, $cid, $cv['size'], $cv['price'], $cv['stock'], $cv['image']]);
                 }
             }
             flash_set('success', 'Đã cập nhật sản phẩm "' . $name . '".');
         } else {
-            $stmt = $pdo->prepare("INSERT INTO products (name, slug, sku, price, stock, is_featured, status, short_desc, description, specs_json, image, gallery_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
-            $stmt->execute([$name, $slug, $sku, $price, $stock, $featured, $status, $short, $desc, $specsJson, $imgPath, $galleryJson]);
+            $stmt = $pdo->prepare("INSERT INTO products (name, slug, sku, price, stock, is_featured, status, short_desc, description, image) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+            $stmt->execute([$name, $slug, $sku, $price, $stock, $featured, $status, $short, $desc, $imgPath]);
             $prodId = (int)$pdo->lastInsertId();
 
-            $vIns = $pdo->prepare("INSERT INTO product_variants (product_id, color_name, color_hex, size_label, price, stock, image) VALUES (?, ?, ?, ?, ?, ?, ?)");
+            $vIns = $pdo->prepare("INSERT INTO product_variants (product_id, color_id, size_label, price, stock, image) VALUES (?, ?, ?, ?, ?, ?)");
             if (!empty($customVariants)) {
                 foreach ($customVariants as $cv) {
-                    $vIns->execute([$prodId, $cv['color'], $cv['hex'], $cv['size'], $cv['price'], $cv['stock'], $cv['image']]);
+                    $cid = get_or_create_color_id($pdo, $cv['color']);
+                    $vIns->execute([$prodId, $cid, $cv['size'], $cv['price'], $cv['stock'], $cv['image']]);
                 }
             } else {
                 foreach ($fallbackColors as $cIdx => $c) {
+                    $cid = get_or_create_color_id($pdo, $c);
                     $vImg = $galleryList[$cIdx] ?? $imgPath;
                     foreach ($fallbackSizes as $s) {
-                        $vIns->execute([$prodId, $c, $hexMap[$c] ?? '#222222', $s, $price, 10, $vImg]);
+                        $vIns->execute([$prodId, $cid, $s, $price, 10, $vImg]);
                     }
                 }
             }
             flash_set('success', 'Đã thêm sản phẩm mới "' . $name . '" (SKU: ' . $sku . ').');
+        }
+
+        // Lưu thư viện ảnh vào bảng product_images (1NF)
+        $pdo->prepare("DELETE FROM product_images WHERE product_id = ?")->execute([$prodId]);
+        $piIns = $pdo->prepare("INSERT INTO product_images (product_id, image_path, sort_order) VALUES (?, ?, ?)");
+        foreach (array_values($galleryList) as $gIdx => $gPath) {
+            $piIns->execute([$prodId, $gPath, $gIdx]);
+        }
+
+        // Lưu thông tin bổ sung vào bảng product_specs (1NF)
+        $pdo->prepare("DELETE FROM product_specs WHERE product_id = ?")->execute([$prodId]);
+        $psIns = $pdo->prepare("INSERT INTO product_specs (product_id, spec_label, spec_value, sort_order) VALUES (?, ?, ?, ?)");
+        $spIdx = 0;
+        foreach ($specsArr as $spLabel => $spVal) {
+            $psIns->execute([$prodId, $spLabel, $spVal, $spIdx++]);
         }
 
         // Gán danh mục

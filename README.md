@@ -17,6 +17,8 @@ Dự án xây dựng website thương mại điện tử **Giày – dép Mapu**
   - Chọn **Màu sắc** & **Kích thước (Size)** tự động cập nhật **ảnh biến thể, giá bán riêng theo biến thể** và số lượng tồn kho.
   - Hỗ trợ **Thêm vào giỏ hàng (AJAX)** và **Đặt hàng ngay**, tab Mô tả / Thông tin bổ sung / Đánh giá khách hàng.
 - **Giỏ hàng (`/gio-hang`) & Thanh toán (`/thanh-toan`)**:
+  - Bắt buộc đăng nhập để thêm sản phẩm vào giỏ hàng và đặt hàng.
+  - Giỏ hàng lưu bền vững theo từng tài khoản trong bảng `user_carts` (đăng xuất hủy sạch session, đăng nhập lại vẫn giữ nguyên giỏ hàng riêng).
   - Cập nhật số lượng, xóa sản phẩm, áp mã giảm giá (`MAPU10`, `MAPU50K`, `FREESHIP`) mượt mà bằng AJAX.
   - Thanh toán Chuyển khoản ngân hàng hoặc COD, tự động trừ tồn kho và hiển thị trang xác nhận đơn hàng (`/dat-hang-thanh-cong`).
 - **Tài khoản khách hàng (`/dang-nhap`, `/dang-ky`, `/tai-khoan`)**:
@@ -29,7 +31,7 @@ Dự án xây dựng website thương mại điện tử **Giày – dép Mapu**
 - **Thanh điều hướng cố định (`100vh`)** gồm 10 phân hệ độc lập, tách riêng màn hình Danh sách và màn hình Thêm/Sửa:
   1. **Tổng quan**: KPI doanh thu, sản phẩm bán chạy, đơn chờ duyệt, cảnh báo tồn kho, đơn hàng & đánh giá gần đây.
   2. **Danh mục**: Quản lý danh mục cha/con, tự động sinh đường dẫn (`slug`) duy nhất.
-  3. **Sản phẩm**: Giao diện tạo/sửa sản phẩm 2 cột hiện đại — tự sinh mã SKU, tải ảnh đại diện & nhiều ảnh biến thể, tạo bảng biến thể và nhập giá riêng theo từng biến thể, tùy chỉnh bảng **Thông tin bổ sung** (`specs_json`), chọn danh mục cha–con tự đồng bộ.
+  3. **Sản phẩm**: Giao diện tạo/sửa sản phẩm 2 cột hiện đại — tự sinh mã SKU, tải ảnh đại diện & nhiều ảnh biến thể (`product_images`), tạo bảng biến thể (`product_variants` + `colors`) và nhập giá riêng theo từng biến thể, tùy chỉnh bảng **Thông tin bổ sung** (`product_specs`), chọn danh mục cha–con tự đồng bộ.
   4. **Đơn hàng**: Lọc theo trạng thái, đổi trạng thái đơn hàng **tự động lưu AJAX** không cần tải lại trang.
   5. **Hàng trong kho**: Quản lý tồn kho từng biến thể (lưu bằng AJAX không load lại trang), đồng bộ tổng tồn kho sản phẩm và **xuất báo cáo CSV**.
   6. **Thống kê doanh thu**: Biểu đồ doanh thu theo ngày với **Chart.js**, bảng chi tiết theo ngày và **xuất báo cáo CSV**.
@@ -96,7 +98,17 @@ mapu-shop/
 
 ---
 
-## 3. Yêu cầu hệ thống & Hướng dẫn cài đặt
+## 3. Thiết kế Cơ sở dữ liệu (Chuẩn hóa 1NF → 2NF → 3NF)
+
+CSDL gồm **17 bảng quan hệ** trong `database/mapu_shop.sql`, được chuẩn hóa đầy đủ khóa chính / khóa ngoại (và tự động di trú mượt nếu nâng cấp từ bản cũ):
+- **Đạt 1NF**: Loại bỏ hoàn toàn các cột lưu chuỗi JSON (`gallery_json`, `specs_json`) bằng 2 bảng con `product_images` và `product_specs`.
+- **Đạt 2NF**: Bảng trung gian N–N `product_categories(product_id, category_id)` không có thuộc tính phụ thuộc bộ phận.
+- **Đạt 3NF**: Tách bảng danh mục màu `colors(id, name, hex_code)` cho `product_variants(color_id)` để loại bỏ phụ thuộc bắc cầu `color_name → color_hex`; chuẩn hóa `user_carts(user_id, product_id, variant_id, quantity)`; bổ sung đầy đủ khóa ngoại (`orders.coupon_id`, `order_items.product_id/variant_id`, `reviews.user_id`, `posts.author_id`, `post_comments.user_id`).
+- Các cột địa chỉ giao hàng và giá trên `orders` / `order_items` được giữ làm **Snapshot hóa đơn** tại thời điểm giao dịch theo đúng chuẩn nghiệp vụ TMĐT.
+
+---
+
+## 4. Yêu cầu hệ thống & Hướng dẫn cài đặt
 
 - **PHP** `>= 8.1` (bật extension `pdo_mysql` hoặc `pdo_sqlite`)
 - **Apache** (XAMPP / Laragon, bật `mod_rewrite`) hoặc **PHP Built-in Server**
@@ -116,7 +128,7 @@ Sau đó mở trình duyệt tại `http://localhost:8000` (hệ thống tự đ
 
 ---
 
-## 4. Tài khoản & Mã giảm giá mẫu
+## 5. Tài khoản & Mã giảm giá mẫu
 
 - **Đăng nhập:** `/dang-nhap`
   - **Quản trị viên:** `admin` / `admin123`

@@ -182,3 +182,83 @@ function attach_product_categories(PDO $pdo, array &$products): void
         $p['categories'] = $map[$p['id']] ?? [];
     }
 }
+
+// =========================================================================
+// HELPERS TRUY VẤN BẢNG CHUẨN HÓA 3NF (colors, product_variants, product_images, product_specs)
+// =========================================================================
+
+function get_default_color_hex(string $colorName): string
+{
+    static $defaults = [
+        'Trắng'       => '#FFFFFF',
+        'Đen'         => '#111111',
+        'Xanh dương'  => '#2563EB',
+        'Xám'         => '#6B7280',
+        'Nâu'         => '#8B6248',
+        'Nâu đậm'     => '#4A2C1D',
+        'Xanh lá cây' => '#16A34A',
+        'Xanh lá đậm' => '#14535E',
+        'Đỏ'          => '#DC2626',
+        'Vàng'        => '#EAB308',
+        'Be'          => '#D6C7B2',
+        'Hồng'        => '#EC4899',
+    ];
+    return $defaults[$colorName] ?? '#222222';
+}
+
+function get_or_create_color_id(PDO $pdo, string $colorName, ?string $hex = null): int
+{
+    $name = trim($colorName);
+    if ($name === '') {
+        $name = 'Mặc định';
+    }
+    $stmt = $pdo->prepare("SELECT id FROM colors WHERE name = ? LIMIT 1");
+    $stmt->execute([$name]);
+    $existing = $stmt->fetchColumn();
+    if ($existing) {
+        return (int)$existing;
+    }
+    $hexCode = ($hex !== null && trim($hex) !== '') ? trim($hex) : get_default_color_hex($name);
+    $ins = $pdo->prepare("INSERT INTO colors (name, hex_code) VALUES (?, ?)");
+    $ins->execute([$name, $hexCode]);
+    return (int)$pdo->lastInsertId();
+}
+
+function get_product_variants(PDO $pdo, int $productId): array
+{
+    $stmt = $pdo->prepare("
+        SELECT pv.id, pv.product_id, pv.color_id, c.name AS color_name, c.hex_code AS color_hex,
+               pv.size_label, pv.price, pv.stock, pv.image
+        FROM product_variants pv
+        JOIN colors c ON c.id = pv.color_id
+        WHERE pv.product_id = ?
+        ORDER BY pv.id ASC
+    ");
+    $stmt->execute([$productId]);
+    return $stmt->fetchAll();
+}
+
+function get_product_images(PDO $pdo, int $productId, string $fallbackImage = ''): array
+{
+    $stmt = $pdo->prepare("SELECT image_path FROM product_images WHERE product_id = ? ORDER BY sort_order ASC, id ASC");
+    $stmt->execute([$productId]);
+    $imgs = array_values(array_filter(array_map('strval', $stmt->fetchAll(PDO::FETCH_COLUMN))));
+    if (empty($imgs) && $fallbackImage !== '') {
+        $imgs[] = $fallbackImage;
+    }
+    return $imgs;
+}
+
+function get_product_specs(PDO $pdo, int $productId): array
+{
+    $stmt = $pdo->prepare("SELECT spec_label, spec_value FROM product_specs WHERE product_id = ? ORDER BY sort_order ASC, id ASC");
+    $stmt->execute([$productId]);
+    $specs = [];
+    foreach ($stmt->fetchAll() as $row) {
+        $label = trim((string)$row['spec_label']);
+        if ($label !== '') {
+            $specs[$label] = (string)$row['spec_value'];
+        }
+    }
+    return $specs;
+}

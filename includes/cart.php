@@ -1,6 +1,6 @@
 <?php
 /**
- * Quản lý giỏ hàng (đồng bộ Session + bảng user_carts theo tài khoản) & mã giảm giá
+ * Quản lý giỏ hàng (đồng bộ Session + bảng user_carts chuẩn 3NF theo tài khoản) & mã giảm giá
  */
 
 function cart_active_user_id(): int
@@ -28,7 +28,7 @@ function cart_make_key(int $productId, string $color = '', string $size = ''): s
 }
 
 /**
- * Nạp giỏ hàng đã lưu trong CSDL (user_carts) vào Session cho đúng tài khoản đang đăng nhập
+ * Nạp giỏ hàng đã lưu trong CSDL (user_carts JOIN product_variants & colors) vào Session
  */
 function cart_load_for_user(PDO $pdo, int $userId): void
 {
@@ -38,15 +38,24 @@ function cart_load_for_user(PDO $pdo, int $userId): void
         return;
     }
 
-    $stmt = $pdo->prepare("SELECT * FROM user_carts WHERE user_id = ? ORDER BY id ASC");
+    $stmt = $pdo->prepare("
+        SELECT uc.product_id, uc.variant_id, uc.quantity,
+               COALESCE(c.name, '') AS color_name,
+               COALESCE(pv.size_label, '') AS size_label
+        FROM user_carts uc
+        LEFT JOIN product_variants pv ON pv.id = uc.variant_id
+        LEFT JOIN colors c ON c.id = pv.color_id
+        WHERE uc.user_id = ?
+        ORDER BY uc.id ASC
+    ");
     $stmt->execute([$userId]);
     $rows = $stmt->fetchAll();
 
     $cart = [];
     foreach ($rows as $row) {
         $pid   = (int)$row['product_id'];
-        $color = (string)($row['color_name'] ?? '');
-        $size  = (string)($row['size_label'] ?? '');
+        $color = (string)$row['color_name'];
+        $size  = (string)$row['size_label'];
         $key   = cart_make_key($pid, $color, $size);
         $cart[$key] = [
             'key'        => $key,
@@ -62,9 +71,6 @@ function cart_load_for_user(PDO $pdo, int $userId): void
     $_SESSION['cart_loaded_uid'] = $userId;
 }
 
-/**
- * Đảm bảo phiên đăng nhập hiện tại luôn khớp giỏ hàng đã lưu trong CSDL
- */
 function cart_sync_session(PDO $pdo): void
 {
     $uid = cart_active_user_id();
@@ -76,48 +82,46 @@ function cart_sync_session(PDO $pdo): void
     }
 }
 
-/**
- * Lưu / cập nhật 1 dòng giỏ hàng vào bảng user_carts
- */
 function cart_db_upsert(PDO $pdo, int $userId, array $entry): void
 {
     if ($userId <= 0) {
         return;
     }
-    $pid   = (int)$entry['product_id'];
-    $vid   = isset($entry['variant_id']) && $entry['variant_id'] !== null ? (int)$entry['variant_id'] : null;
-    $color = (string)($entry['color'] ?? '');
-    $size  = (string)($entry['size'] ?? '');
-    $qty   = max(1, (int)($entry['qty'] ?? 1));
+    $pid = (int)$entry['product_id'];
+    $vid = isset($entry['variant_id']) && $entry['variant_id'] !== null ? (int)$entry['variant_id'] : null;
+    $qty = max(1, (int)($entry['qty'] ?? 1));
 
-    $chk = $pdo->prepare("SELECT id FROM user_carts WHERE user_id = ? AND product_id = ? AND color_name = ? AND size_label = ? LIMIT 1");
-    $chk->execute([$userId, $pid, $color, $size]);
+    if ($vid !== null) {
+        $chk = $pdo->prepare("SELECT id FROM user_carts WHERE user_id = ? AND product_id = ? AND variant_id = ? LIMIT 1");
+        $chk->execute([$userId, $pid, $vid]);
+    } else {
+        $chk = $pdo->prepare("SELECT id FROM user_carts WHERE user_id = ? AND product_id = ? AND variant_id IS NULL LIMIT 1");
+        $chk->execute([$userId, $pid]);
+    }
     $existingId = $chk->fetchColumn();
 
     if ($existingId) {
-        $upd = $pdo->prepare("UPDATE user_carts SET variant_id = ?, quantity = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?");
-        $upd->execute([$vid, $qty, (int)$existingId]);
+        $upd = $pdo->prepare("UPDATE user_carts SET quantity = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?");
+        $upd->execute([$qty, (int)$existingId]);
     } else {
-        $ins = $pdo->prepare("INSERT INTO user_carts (user_id, product_id, variant_id, color_name, size_label, quantity) VALUES (?, ?, ?, ?, ?, ?)");
-        $ins->execute([$userId, $pid, $vid, $color, $size, $qty]);
+        $ins = $pdo->prepare("INSERT INTO user_carts (user_id, product_id, variant_id, quantity) VALUES (?, ?, ?, ?)");
+        $ins->execute([$userId, $pid, $vid, $qty]);
     }
 }
 
-/**
- * Xóa 1 dòng giỏ hàng trong bảng user_carts
- */
 function cart_db_delete_entry(PDO $pdo, int $userId, array $entry): void
 {
     if ($userId <= 0) {
         return;
     }
-    $del = $pdo->prepare("DELETE FROM user_carts WHERE user_id = ? AND product_id = ? AND color_name = ? AND size_label = ?");
-    $del->execute([
-        $userId,
-        (int)($entry['product_id'] ?? 0),
-        (string)($entry['color'] ?? ''),
-        (string)($entry['size'] ?? ''),
-    ]);
+    $pid = (int)($entry['product_id'] ?? 0);
+    $vid = isset($entry['variant_id']) && $entry['variant_id'] !== null ? (int)$entry['variant_id'] : null;
+
+    if ($vid !== null) {
+        $pdo->prepare("DELETE FROM user_carts WHERE user_id = ? AND product_id = ? AND variant_id = ?")->execute([$userId, $pid, $vid]);
+    } else {
+        $pdo->prepare("DELETE FROM user_carts WHERE user_id = ? AND product_id = ? AND variant_id IS NULL")->execute([$userId, $pid]);
+    }
 }
 
 function cart_add(PDO $pdo, int $productId, int $qty = 1, string $color = '', string $size = ''): array
@@ -131,15 +135,27 @@ function cart_add(PDO $pdo, int $productId, int $qty = 1, string $color = '', st
         return ['ok' => false, 'message' => 'Sản phẩm không tồn tại.'];
     }
 
-    // Nếu người dùng chưa chọn màu/size (ví dụ bấm nhanh từ Quick View), lấy biến thể mặc định đầu tiên
     $variant = null;
     if ($color !== '' || $size !== '') {
-        $vStmt = $pdo->prepare("SELECT * FROM product_variants WHERE product_id = ? AND color_name = ? AND size_label = ? LIMIT 1");
+        $vStmt = $pdo->prepare("
+            SELECT pv.*, c.name AS color_name, c.hex_code AS color_hex
+            FROM product_variants pv
+            JOIN colors c ON c.id = pv.color_id
+            WHERE pv.product_id = ? AND c.name = ? AND pv.size_label = ?
+            LIMIT 1
+        ");
         $vStmt->execute([$productId, $color, $size]);
         $variant = $vStmt->fetch() ?: null;
     }
     if (!$variant) {
-        $vStmt = $pdo->prepare("SELECT * FROM product_variants WHERE product_id = ? ORDER BY id ASC LIMIT 1");
+        $vStmt = $pdo->prepare("
+            SELECT pv.*, c.name AS color_name, c.hex_code AS color_hex
+            FROM product_variants pv
+            JOIN colors c ON c.id = pv.color_id
+            WHERE pv.product_id = ?
+            ORDER BY pv.id ASC
+            LIMIT 1
+        ");
         $vStmt->execute([$productId]);
         $variant = $vStmt->fetch() ?: null;
         if ($variant) {
@@ -248,14 +264,24 @@ function cart_get_detailed(PDO $pdo): array
         $img = $product['image'];
         $maxStock = (int)$product['stock'];
         $variantPrice = 0;
+        $colorName = $entry['color'] ?? '';
+        $sizeLabel = $entry['size'] ?? '';
+
         if (!empty($entry['variant_id'])) {
-            $vStmt = $pdo->prepare("SELECT * FROM product_variants WHERE id = ?");
+            $vStmt = $pdo->prepare("
+                SELECT pv.*, c.name AS color_name
+                FROM product_variants pv
+                JOIN colors c ON c.id = pv.color_id
+                WHERE pv.id = ?
+            ");
             $vStmt->execute([(int)$entry['variant_id']]);
             $v = $vStmt->fetch();
             if ($v) {
                 if (!empty($v['image'])) $img = $v['image'];
                 $maxStock = max(1, (int)$v['stock']);
                 $variantPrice = (int)($v['price'] ?? 0);
+                $colorName = (string)$v['color_name'];
+                $sizeLabel = (string)$v['size_label'];
             }
         }
         $unitPrice = $variantPrice > 0 ? $variantPrice : (int)($product['sale_price'] ?: $product['price']);
@@ -270,8 +296,8 @@ function cart_get_detailed(PDO $pdo): array
             'name'       => $product['name'],
             'slug'       => $product['slug'],
             'image'      => $img,
-            'color'      => $entry['color'] ?? '',
-            'size'       => $entry['size'] ?? '',
+            'color'      => $colorName,
+            'size'       => $sizeLabel,
             'price'      => $unitPrice,
             'qty'        => $qty,
             'max_stock'  => $maxStock,
@@ -279,7 +305,6 @@ function cart_get_detailed(PDO $pdo): array
         ];
     }
 
-    // Tính mã giảm giá (nếu có)
     $couponCode = $_SESSION['coupon_code'] ?? '';
     $discount = 0;
     $couponData = null;
@@ -305,6 +330,7 @@ function cart_get_detailed(PDO $pdo): array
         'items'       => $items,
         'count'       => cart_count(),
         'subtotal'    => $subtotal,
+        'coupon_id'   => $couponData ? (int)$couponData['id'] : null,
         'coupon_code' => $couponData ? $couponData['code'] : '',
         'discount'    => $discount,
         'total'       => $total,

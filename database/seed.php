@@ -52,9 +52,7 @@ class MapuSeeder
                 sale_price INT NULL,
                 short_desc TEXT,
                 description TEXT,
-                specs_json TEXT,
                 image VARCHAR(255) NOT NULL,
-                gallery_json TEXT,
                 stock INT NOT NULL DEFAULT 10,
                 is_featured TINYINT(1) NOT NULL DEFAULT 0,
                 status VARCHAR(20) NOT NULL DEFAULT 'published',
@@ -67,15 +65,36 @@ class MapuSeeder
                 PRIMARY KEY (product_id, category_id)
             )$engine",
 
+            "CREATE TABLE IF NOT EXISTS product_images (
+                id $ai,
+                product_id INT NOT NULL,
+                image_path VARCHAR(255) NOT NULL,
+                sort_order INT NOT NULL DEFAULT 0
+            )$engine",
+
+            "CREATE TABLE IF NOT EXISTS product_specs (
+                id $ai,
+                product_id INT NOT NULL,
+                spec_label VARCHAR(100) NOT NULL,
+                spec_value VARCHAR(255) NOT NULL,
+                sort_order INT NOT NULL DEFAULT 0
+            )$engine",
+
+            "CREATE TABLE IF NOT EXISTS colors (
+                id $ai,
+                name VARCHAR(60) NOT NULL UNIQUE,
+                hex_code VARCHAR(20) NOT NULL DEFAULT '#111111'
+            )$engine",
+
             "CREATE TABLE IF NOT EXISTS product_variants (
                 id $ai,
                 product_id INT NOT NULL,
-                color_name VARCHAR(60) NOT NULL,
-                color_hex VARCHAR(20) NOT NULL DEFAULT '#111111',
+                color_id INT NOT NULL,
                 size_label VARCHAR(20) NOT NULL DEFAULT '40',
                 price INT NULL,
-                stock INT NOT NULL DEFAULT 5,
-                image VARCHAR(255) DEFAULT ''
+                stock INT NOT NULL DEFAULT 10,
+                image VARCHAR(255) DEFAULT '',
+                UNIQUE (product_id, color_id, size_label)
             )$engine",
 
             "CREATE TABLE IF NOT EXISTS coupons (
@@ -92,6 +111,7 @@ class MapuSeeder
                 id $ai,
                 order_code VARCHAR(30) NOT NULL UNIQUE,
                 user_id INT NULL,
+                coupon_id INT NULL,
                 customer_name VARCHAR(120) NOT NULL,
                 customer_email VARCHAR(120) NOT NULL,
                 customer_phone VARCHAR(30) NOT NULL,
@@ -110,7 +130,7 @@ class MapuSeeder
             "CREATE TABLE IF NOT EXISTS order_items (
                 id $ai,
                 order_id INT NOT NULL,
-                product_id INT NOT NULL,
+                product_id INT NULL,
                 variant_id INT NULL,
                 product_name VARCHAR(255) NOT NULL,
                 color_name VARCHAR(60) DEFAULT '',
@@ -135,6 +155,7 @@ class MapuSeeder
                 title VARCHAR(255) NOT NULL,
                 slug VARCHAR(255) NOT NULL UNIQUE,
                 category_label VARCHAR(80) DEFAULT 'Tin tức',
+                author_id INT NULL,
                 author_name VARCHAR(80) DEFAULT 'admin',
                 excerpt TEXT,
                 content TEXT,
@@ -174,11 +195,9 @@ class MapuSeeder
                 user_id INT NOT NULL,
                 product_id INT NOT NULL,
                 variant_id INT NULL,
-                color_name VARCHAR(60) NOT NULL DEFAULT '',
-                size_label VARCHAR(20) NOT NULL DEFAULT '',
                 quantity INT NOT NULL DEFAULT 1,
                 updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
-                UNIQUE (user_id, product_id, color_name, size_label)
+                UNIQUE (user_id, product_id, variant_id)
             )$engine",
         ];
 
@@ -881,12 +900,22 @@ HTML;
             ],
         ];
 
+        // Nạp bảng danh mục màu sắc chuẩn 3NF
+        $colorIds = [];
+        $stmtColor = $pdo->prepare("INSERT INTO colors (name, hex_code) VALUES (?, ?)");
+        foreach ($colorMap as $cName => $cHex) {
+            $stmtColor->execute([$cName, $cHex]);
+            $colorIds[$cName] = (int)$pdo->lastInsertId();
+        }
+
         $stmtProd = $pdo->prepare(
-            "INSERT INTO products (name, slug, sku, price, short_desc, description, specs_json, image, gallery_json, stock, is_featured, status)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'published')"
+            "INSERT INTO products (name, slug, sku, price, short_desc, description, image, stock, is_featured, status)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'published')"
         );
         $stmtPC = $pdo->prepare("INSERT INTO product_categories (product_id, category_id) VALUES (?, ?)");
-        $stmtVar = $pdo->prepare("INSERT INTO product_variants (product_id, color_name, color_hex, size_label, price, stock, image) VALUES (?, ?, ?, ?, ?, ?, ?)");
+        $stmtPI = $pdo->prepare("INSERT INTO product_images (product_id, image_path, sort_order) VALUES (?, ?, ?)");
+        $stmtPS = $pdo->prepare("INSERT INTO product_specs (product_id, spec_label, spec_value, sort_order) VALUES (?, ?, ?, ?)");
+        $stmtVar = $pdo->prepare("INSERT INTO product_variants (product_id, color_id, size_label, price, stock, image) VALUES (?, ?, ?, ?, ?, ?)");
 
         $prodIds = [];
         foreach ($products as $p) {
@@ -900,21 +929,28 @@ HTML;
                 . "<li><strong>Đế chống trơn trượt:</strong> Rãnh ma sát tăng độ bám chắc chắn trên nhiều bề mặt.</li>"
                 . "<li><strong>Form dáng chuẩn bàn chân Việt:</strong> Ôm gọn vừa vặn, bảo hành keo chỉ chính hãng tại Mapu.</li></ul>"
             );
-            $specs = json_encode([
+            $specsMap = [
                 'Thương hiệu' => 'Giày - dép Mapu',
                 'Màu sắc'     => implode(', ', $p['colors']),
                 'Kích thước'  => implode(', ', $p['sizes']),
                 'Bảo hành'    => 'Đổi size trong 7 ngày, bảo hành keo chỉ 6 tháng',
-            ], JSON_UNESCAPED_UNICODE);
+            ];
 
             $stmtProd->execute([
                 $p['name'], $p['slug'], $p['sku'], $p['price'],
-                $shortDesc, $desc, $specs, $p['image'],
-                json_encode($gallery, JSON_UNESCAPED_UNICODE),
+                $shortDesc, $desc, $p['image'],
                 $p['stock'], $p['featured']
             ]);
             $pid = (int)$pdo->lastInsertId();
             $prodIds[$p['slug']] = $pid;
+
+            foreach (array_values(array_unique($gallery)) as $gIdx => $gPath) {
+                $stmtPI->execute([$pid, $gPath, $gIdx]);
+            }
+            $sIdx = 0;
+            foreach ($specsMap as $spLabel => $spVal) {
+                $stmtPS->execute([$pid, $spLabel, $spVal, $sIdx++]);
+            }
 
             foreach ($p['cats'] as $cSlug) {
                 if (isset($catIds[$cSlug])) {
@@ -924,7 +960,11 @@ HTML;
 
             $colorStep = ((int)$p['price'] >= 1000000) ? 50000 : 30000;
             foreach ($p['colors'] as $idx => $colorName) {
-                $hex = $colorMap[$colorName] ?? '#222222';
+                if (!isset($colorIds[$colorName])) {
+                    $stmtColor->execute([$colorName, $colorMap[$colorName] ?? '#222222']);
+                    $colorIds[$colorName] = (int)$pdo->lastInsertId();
+                }
+                $cid = $colorIds[$colorName];
                 $varImg = $gallery[$idx] ?? $p['image'];
                 foreach ($p['sizes'] as $size) {
                     $sizeExtra = 0;
@@ -937,7 +977,7 @@ HTML;
                     }
                     $varPrice = (int)$p['price'] + ($idx * $colorStep) + $sizeExtra;
                     $vStock = max(2, (int)ceil($p['stock'] / max(1, count($p['colors']))));
-                    $stmtVar->execute([$pid, $colorName, $hex, $size, $varPrice, $vStock, $varImg]);
+                    $stmtVar->execute([$pid, $cid, $size, $varPrice, $vStock, $varImg]);
                 }
             }
         }
@@ -978,8 +1018,8 @@ HTML;
 
         // 7. Bài viết Tin tức (giống mục 3.2 báo cáo)
         $stmtPost = $pdo->prepare(
-            "INSERT INTO posts (title, slug, category_label, author_name, excerpt, content, image, published_at)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?)"
+            "INSERT INTO posts (title, slug, category_label, author_id, author_name, excerpt, content, image, published_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)"
         );
 
         $post1Content = <<<HTML
@@ -1006,6 +1046,7 @@ HTML;
             'Vui mùa trăng tròn – ngọt ngào sẻ chia',
             'vui-mua-trang-tron-ngot-ngao-se-chia',
             'Tin tức',
+            $adminId,
             'admin',
             'Ngày 06.10.2025, Cộng đồng Mapu trên toàn quốc đã cùng nhau đón Trung thu trong không khí thật ấm áp và trọn vẹn.',
             $post1Content,
@@ -1016,6 +1057,7 @@ HTML;
             "BITI'S-ER TRÀN ĐẦY NĂNG LƯỢNG TRÊN ĐƯỜNG CHẠY VIETNAM WOMEN RUN 2025.",
             'bitis-er-tran-day-nang-luong-tren-duong-chay-vietnam-women-run-2025',
             'Tin tức',
+            $adminId,
             'admin',
             "Cộng đồng chạy bộ tràn đầy năng lượng trên đường chạy Vietnam Women Run 2025 cùng những đôi giày thể thao bền bỉ.",
             $post2Content,
@@ -1026,6 +1068,7 @@ HTML;
             'Bí quyết chọn giày thể thao & giày da chuẩn size tại Mapu',
             'bi-quyet-chon-giay-the-thao-chuan-size-tai-mapu',
             'Tin tức',
+            $adminId,
             'admin',
             'Hướng dẫn đo chiều dài bàn chân và lựa chọn dòng giày phù hợp cho chạy bộ, công sở và dạo phố.',
             $post3Content,

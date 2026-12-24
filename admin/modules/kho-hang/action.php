@@ -9,9 +9,10 @@ if (isset($_GET['export']) && $_GET['export'] === 'inventory') {
     $out = fopen('php://output', 'w');
     fputcsv($out, ['San pham / Bien the', 'SKU', 'Trang thai', 'Ton kho']);
     $rows = $pdo->query("
-        SELECT p.name, p.sku, pv.color_name, pv.size_label, pv.stock
+        SELECT p.name, p.sku, c.name AS color_name, pv.size_label, pv.stock
         FROM product_variants pv
         JOIN products p ON p.id = pv.product_id
+        JOIN colors c ON c.id = pv.color_id
         ORDER BY p.id ASC, pv.id ASC
     ")->fetchAll();
     foreach ($rows as $r) {
