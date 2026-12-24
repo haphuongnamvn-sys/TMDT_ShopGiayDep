@@ -1,26 +1,24 @@
 <?php
 /**
- * Khởi tạo bảng & dữ liệu mẫu cho website Giày - dép Mapu
- * Hỗ trợ cả MySQL (XAMPP / Hosting) và SQLite (chạy nhanh không cần cài MySQL)
+ * Khởi tạo bảng MySQL (InnoDB, chuẩn 3NF đầy đủ khóa ngoại) & dữ liệu mẫu cho website Giày - dép Mapu
  * Dữ liệu bám sát 100% báo cáo TMDT.docx (danh mục, 47 sản phẩm, biến thể, đơn hàng, tin tức, đánh giá)
  */
 
 class MapuSeeder
 {
-    public static function initialize(PDO $pdo, string $driver = 'mysql'): void
+    public static function initialize(PDO $pdo): void
     {
-        self::createTables($pdo, $driver);
+        self::createTables($pdo);
         self::seedData($pdo);
     }
 
-    private static function createTables(PDO $pdo, string $driver): void
+    private static function createTables(PDO $pdo): void
     {
-        $ai = ($driver === 'sqlite') ? 'INTEGER PRIMARY KEY AUTOINCREMENT' : 'INT AUTO_INCREMENT PRIMARY KEY';
-        $engine = ($driver === 'sqlite') ? '' : ' ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci';
+        $engine = ' ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci';
 
         $queries = [
             "CREATE TABLE IF NOT EXISTS users (
-                id $ai,
+                id INT AUTO_INCREMENT PRIMARY KEY,
                 username VARCHAR(60) NOT NULL UNIQUE,
                 email VARCHAR(120) NOT NULL UNIQUE,
                 password_hash VARCHAR(255) NOT NULL,
@@ -35,16 +33,17 @@ class MapuSeeder
             )$engine",
 
             "CREATE TABLE IF NOT EXISTS categories (
-                id $ai,
+                id INT AUTO_INCREMENT PRIMARY KEY,
                 parent_id INT NULL,
                 name VARCHAR(120) NOT NULL,
                 slug VARCHAR(140) NOT NULL UNIQUE,
                 description TEXT,
-                sort_order INT DEFAULT 0
+                sort_order INT DEFAULT 0,
+                CONSTRAINT fk_cat_parent FOREIGN KEY (parent_id) REFERENCES categories(id) ON DELETE SET NULL
             )$engine",
 
             "CREATE TABLE IF NOT EXISTS products (
-                id $ai,
+                id INT AUTO_INCREMENT PRIMARY KEY,
                 name VARCHAR(255) NOT NULL,
                 slug VARCHAR(255) NOT NULL UNIQUE,
                 sku VARCHAR(60) DEFAULT '',
@@ -62,43 +61,49 @@ class MapuSeeder
             "CREATE TABLE IF NOT EXISTS product_categories (
                 product_id INT NOT NULL,
                 category_id INT NOT NULL,
-                PRIMARY KEY (product_id, category_id)
+                PRIMARY KEY (product_id, category_id),
+                CONSTRAINT fk_pc_product FOREIGN KEY (product_id) REFERENCES products(id) ON DELETE CASCADE,
+                CONSTRAINT fk_pc_category FOREIGN KEY (category_id) REFERENCES categories(id) ON DELETE CASCADE
             )$engine",
 
             "CREATE TABLE IF NOT EXISTS product_images (
-                id $ai,
+                id INT AUTO_INCREMENT PRIMARY KEY,
                 product_id INT NOT NULL,
                 image_path VARCHAR(255) NOT NULL,
-                sort_order INT NOT NULL DEFAULT 0
+                sort_order INT NOT NULL DEFAULT 0,
+                CONSTRAINT fk_pi_product FOREIGN KEY (product_id) REFERENCES products(id) ON DELETE CASCADE
             )$engine",
 
             "CREATE TABLE IF NOT EXISTS product_specs (
-                id $ai,
+                id INT AUTO_INCREMENT PRIMARY KEY,
                 product_id INT NOT NULL,
                 spec_label VARCHAR(100) NOT NULL,
                 spec_value VARCHAR(255) NOT NULL,
-                sort_order INT NOT NULL DEFAULT 0
+                sort_order INT NOT NULL DEFAULT 0,
+                CONSTRAINT fk_ps_product FOREIGN KEY (product_id) REFERENCES products(id) ON DELETE CASCADE
             )$engine",
 
             "CREATE TABLE IF NOT EXISTS colors (
-                id $ai,
+                id INT AUTO_INCREMENT PRIMARY KEY,
                 name VARCHAR(60) NOT NULL UNIQUE,
                 hex_code VARCHAR(20) NOT NULL DEFAULT '#111111'
             )$engine",
 
             "CREATE TABLE IF NOT EXISTS product_variants (
-                id $ai,
+                id INT AUTO_INCREMENT PRIMARY KEY,
                 product_id INT NOT NULL,
                 color_id INT NOT NULL,
                 size_label VARCHAR(20) NOT NULL DEFAULT '40',
                 price INT NULL,
                 stock INT NOT NULL DEFAULT 10,
                 image VARCHAR(255) DEFAULT '',
-                UNIQUE (product_id, color_id, size_label)
+                UNIQUE KEY uq_product_color_size (product_id, color_id, size_label),
+                CONSTRAINT fk_var_product FOREIGN KEY (product_id) REFERENCES products(id) ON DELETE CASCADE,
+                CONSTRAINT fk_var_color FOREIGN KEY (color_id) REFERENCES colors(id) ON DELETE RESTRICT
             )$engine",
 
             "CREATE TABLE IF NOT EXISTS coupons (
-                id $ai,
+                id INT AUTO_INCREMENT PRIMARY KEY,
                 code VARCHAR(50) NOT NULL UNIQUE,
                 discount_type VARCHAR(20) NOT NULL DEFAULT 'percent',
                 discount_value INT NOT NULL DEFAULT 10,
@@ -107,8 +112,21 @@ class MapuSeeder
                 created_at DATETIME DEFAULT CURRENT_TIMESTAMP
             )$engine",
 
+            "CREATE TABLE IF NOT EXISTS user_carts (
+                id INT AUTO_INCREMENT PRIMARY KEY,
+                user_id INT NOT NULL,
+                product_id INT NOT NULL,
+                variant_id INT NULL,
+                quantity INT NOT NULL DEFAULT 1,
+                updated_at DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                UNIQUE KEY uq_user_cart_item (user_id, product_id, variant_id),
+                CONSTRAINT fk_uc_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+                CONSTRAINT fk_uc_product FOREIGN KEY (product_id) REFERENCES products(id) ON DELETE CASCADE,
+                CONSTRAINT fk_uc_variant FOREIGN KEY (variant_id) REFERENCES product_variants(id) ON DELETE CASCADE
+            )$engine",
+
             "CREATE TABLE IF NOT EXISTS orders (
-                id $ai,
+                id INT AUTO_INCREMENT PRIMARY KEY,
                 order_code VARCHAR(30) NOT NULL UNIQUE,
                 user_id INT NULL,
                 coupon_id INT NULL,
@@ -124,11 +142,13 @@ class MapuSeeder
                 total INT NOT NULL DEFAULT 0,
                 status VARCHAR(30) NOT NULL DEFAULT 'on_hold',
                 note TEXT,
-                created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+                created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+                CONSTRAINT fk_order_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE SET NULL,
+                CONSTRAINT fk_order_coupon FOREIGN KEY (coupon_id) REFERENCES coupons(id) ON DELETE SET NULL
             )$engine",
 
             "CREATE TABLE IF NOT EXISTS order_items (
-                id $ai,
+                id INT AUTO_INCREMENT PRIMARY KEY,
                 order_id INT NOT NULL,
                 product_id INT NULL,
                 variant_id INT NULL,
@@ -137,21 +157,26 @@ class MapuSeeder
                 size_label VARCHAR(20) DEFAULT '',
                 price INT NOT NULL,
                 quantity INT NOT NULL DEFAULT 1,
-                line_total INT NOT NULL
+                line_total INT NOT NULL,
+                CONSTRAINT fk_oi_order FOREIGN KEY (order_id) REFERENCES orders(id) ON DELETE CASCADE,
+                CONSTRAINT fk_oi_product FOREIGN KEY (product_id) REFERENCES products(id) ON DELETE SET NULL,
+                CONSTRAINT fk_oi_variant FOREIGN KEY (variant_id) REFERENCES product_variants(id) ON DELETE SET NULL
             )$engine",
 
             "CREATE TABLE IF NOT EXISTS reviews (
-                id $ai,
+                id INT AUTO_INCREMENT PRIMARY KEY,
                 product_id INT NOT NULL,
                 user_id INT NULL,
                 author_name VARCHAR(120) NOT NULL,
                 rating INT NOT NULL DEFAULT 5,
                 comment TEXT NOT NULL,
-                created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+                created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+                CONSTRAINT fk_rev_product FOREIGN KEY (product_id) REFERENCES products(id) ON DELETE CASCADE,
+                CONSTRAINT fk_rev_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE SET NULL
             )$engine",
 
             "CREATE TABLE IF NOT EXISTS posts (
-                id $ai,
+                id INT AUTO_INCREMENT PRIMARY KEY,
                 title VARCHAR(255) NOT NULL,
                 slug VARCHAR(255) NOT NULL UNIQUE,
                 category_label VARCHAR(80) DEFAULT 'Tin tức',
@@ -160,21 +185,24 @@ class MapuSeeder
                 excerpt TEXT,
                 content TEXT,
                 image VARCHAR(255) DEFAULT '',
-                published_at DATETIME DEFAULT CURRENT_TIMESTAMP
+                published_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+                CONSTRAINT fk_post_author FOREIGN KEY (author_id) REFERENCES users(id) ON DELETE SET NULL
             )$engine",
 
             "CREATE TABLE IF NOT EXISTS post_comments (
-                id $ai,
+                id INT AUTO_INCREMENT PRIMARY KEY,
                 post_id INT NOT NULL,
                 user_id INT NULL,
                 author_name VARCHAR(120) NOT NULL,
                 author_email VARCHAR(120) DEFAULT '',
                 comment TEXT NOT NULL,
-                created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+                created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+                CONSTRAINT fk_pcom_post FOREIGN KEY (post_id) REFERENCES posts(id) ON DELETE CASCADE,
+                CONSTRAINT fk_pcom_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE SET NULL
             )$engine",
 
             "CREATE TABLE IF NOT EXISTS contacts (
-                id $ai,
+                id INT AUTO_INCREMENT PRIMARY KEY,
                 full_name VARCHAR(120) NOT NULL,
                 phone VARCHAR(30) DEFAULT '',
                 email VARCHAR(120) NOT NULL,
@@ -185,19 +213,9 @@ class MapuSeeder
             )$engine",
 
             "CREATE TABLE IF NOT EXISTS login_attempts (
-                id $ai,
+                id INT AUTO_INCREMENT PRIMARY KEY,
                 ip_address VARCHAR(60) NOT NULL,
                 attempted_at DATETIME DEFAULT CURRENT_TIMESTAMP
-            )$engine",
-
-            "CREATE TABLE IF NOT EXISTS user_carts (
-                id $ai,
-                user_id INT NOT NULL,
-                product_id INT NOT NULL,
-                variant_id INT NULL,
-                quantity INT NOT NULL DEFAULT 1,
-                updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
-                UNIQUE (user_id, product_id, variant_id)
             )$engine",
         ];
 

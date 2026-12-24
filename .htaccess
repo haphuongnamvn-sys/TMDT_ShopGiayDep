@@ -10,7 +10,7 @@ Options -Indexes
 </IfModule>
 
 # Bảo vệ file cấu hình & database không cho truy cập trực tiếp
-<FilesMatch "\.(sqlite|sql|log|ini|env)$">
+<FilesMatch "\.(sql|log|ini|env)$">
     Require all denied
 </FilesMatch>
 

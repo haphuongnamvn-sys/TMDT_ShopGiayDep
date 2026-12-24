@@ -1,26 +1,19 @@
 <?php
 /**
- * Cấu hình kết nối Cơ sở dữ liệu (PDO) & Tự động chuẩn hóa CSDL (1NF -> 2NF -> 3NF)
- * Hỗ trợ:
- *  - 'mysql'  : Mặc định cho XAMPP / Laragon / Hosting (phpMyAdmin + database/mapu_shop.sql)
- *  - 'sqlite' : Tự động tạo file database/mapu.sqlite nếu không dùng MySQL
+ * Cấu hình kết nối Cơ sở dữ liệu MySQL (PDO) & Tự động khởi tạo / chuẩn hóa CSDL (1NF -> 2NF -> 3NF)
+ * Chạy trên XAMPP / Laragon / Hosting với MySQL (InnoDB, utf8mb4)
  */
 
-define('DB_DRIVER', 'mysql'); // 'mysql' hoặc 'sqlite'
 define('DB_HOST', '127.0.0.1');
-define('DB_PORT', '3306');
+define('DB_PORT', '3307'); // Cổng MySQL XAMPP (tự động thử dự phòng cổng 3306 nếu máy khác dùng cổng mặc định)
 define('DB_NAME', 'mapu_shop');
 define('DB_USER', 'root');
 define('DB_PASS', '');
 define('DB_CHARSET', 'utf8mb4');
 
-define('DB_SQLITE_PATH', __DIR__ . '/../database/mapu.sqlite');
-define('DB_AUTO_FALLBACK_SQLITE', true);
-
 class Database
 {
     private static ?PDO $pdo = null;
-    private static string $activeDriver = 'mysql';
 
     public static function getConnection(): PDO
     {
@@ -34,71 +27,79 @@ class Database
             PDO::ATTR_EMULATE_PREPARES   => false,
         ];
 
-        if (DB_DRIVER === 'mysql') {
+        $portsToTry = array_values(array_unique([DB_PORT, DB_PORT === '3306' ? '3307' : '3306']));
+        $lastError = null;
+        $connectedPdo = null;
+
+        foreach ($portsToTry as $port) {
             try {
-                $dsn = sprintf('mysql:host=%s;port=%s;dbname=%s;charset=%s', DB_HOST, DB_PORT, DB_NAME, DB_CHARSET);
-                self::$pdo = new PDO($dsn, DB_USER, DB_PASS, $options);
-                self::$activeDriver = 'mysql';
-                self::ensureInitialized(self::$pdo, 'mysql');
-                return self::$pdo;
+                $dsn = sprintf('mysql:host=%s;port=%s;dbname=%s;charset=%s', DB_HOST, $port, DB_NAME, DB_CHARSET);
+                $connectedPdo = new PDO($dsn, DB_USER, DB_PASS, $options);
+                break;
             } catch (PDOException $e) {
                 if (strpos($e->getMessage(), 'Unknown database') !== false) {
                     try {
-                        $rootDsn = sprintf('mysql:host=%s;port=%s;charset=%s', DB_HOST, DB_PORT, DB_CHARSET);
+                        $rootDsn = sprintf('mysql:host=%s;port=%s;charset=%s', DB_HOST, $port, DB_CHARSET);
                         $tmp = new PDO($rootDsn, DB_USER, DB_PASS, $options);
                         $tmp->exec("CREATE DATABASE IF NOT EXISTS `" . DB_NAME . "` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci");
-                        $dsn = sprintf('mysql:host=%s;port=%s;dbname=%s;charset=%s', DB_HOST, DB_PORT, DB_NAME, DB_CHARSET);
-                        self::$pdo = new PDO($dsn, DB_USER, DB_PASS, $options);
-                        self::$activeDriver = 'mysql';
-                        self::ensureInitialized(self::$pdo, 'mysql');
-                        return self::$pdo;
+                        $dsn = sprintf('mysql:host=%s;port=%s;dbname=%s;charset=%s', DB_HOST, $port, DB_NAME, DB_CHARSET);
+                        $connectedPdo = new PDO($dsn, DB_USER, DB_PASS, $options);
+                        break;
                     } catch (PDOException $inner) {
-                        // Fall through to SQLite fallback if enabled
+                        $lastError = $inner;
+                        break;
                     }
                 }
-                if (!DB_AUTO_FALLBACK_SQLITE) {
-                    throw $e;
-                }
+                $lastError = $e;
             }
         }
 
-        // Kết nối SQLite (tự tạo file và dữ liệu mẫu)
-        $dir = dirname(DB_SQLITE_PATH);
-        if (!is_dir($dir)) {
-            mkdir($dir, 0775, true);
+        if ($connectedPdo !== null) {
+            self::$pdo = $connectedPdo;
+            self::ensureInitialized(self::$pdo);
+            return self::$pdo;
         }
-        self::$pdo = new PDO('sqlite:' . DB_SQLITE_PATH, null, null, $options);
-        self::$pdo->exec('PRAGMA foreign_keys = ON;');
-        self::$activeDriver = 'sqlite';
-        self::ensureInitialized(self::$pdo, 'sqlite');
-        return self::$pdo;
+
+        $e = $lastError ?? new PDOException('Cannot connect to MySQL.');
+
+        if (PHP_SAPI === 'cli') {
+            throw $e;
+        }
+
+        http_response_code(500);
+        header('Content-Type: text/html; charset=utf-8');
+        $msg = htmlspecialchars($e->getMessage(), ENT_QUOTES, 'UTF-8');
+        echo '<!doctype html><html lang="vi"><head><meta charset="utf-8"><title>Lỗi kết nối MySQL</title>'
+            . '<style>body{font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:#f8fafc;color:#0f172a;padding:40px 20px;}'
+            . '.box{max-width:640px;margin:0 auto;background:#fff;border:1px solid #e2e8f0;border-radius:14px;padding:28px 32px;box-shadow:0 8px 24px rgba(15,23,42,.06);}'
+            . 'h1{margin:0 0 12px;font-size:20px;color:#b91c1c;}p,li{line-height:1.6;color:#334155;}'
+            . 'code{background:#f1f5f9;padding:2px 6px;border-radius:5px;font-size:13px;}</style></head><body>'
+            . '<div class="box"><h1>Không thể kết nối Cơ sở dữ liệu MySQL</h1>'
+            . '<p>Hệ thống <strong>Giày - dép Mapu</strong> sử dụng MySQL trên XAMPP. Vui lòng kiểm tra:</p>'
+            . '<ol><li>Mở <strong>XAMPP Control Panel</strong> và bấm <strong>Start</strong> dịch vụ <strong>MySQL</strong>.</li>'
+            . '<li>Kiểm tra thông tin kết nối trong <code>config/database.php</code> (<code>' . DB_HOST . ':' . DB_PORT . '</code>, DB: <code>' . DB_NAME . '</code>, User: <code>' . DB_USER . '</code>).</li></ol>'
+            . '<p><small>Chi tiết lỗi: <code>' . $msg . '</code></small></p></div></body></html>';
+        exit;
     }
 
     public static function getDriver(): string
     {
-        return self::$activeDriver;
+        return 'mysql';
     }
 
-    private static function tableHasColumn(PDO $pdo, string $driver, string $table, string $column): bool
+    private static function tableHasColumn(PDO $pdo, string $table, string $column): bool
     {
-        if ($driver === 'sqlite') {
-            $cols = $pdo->query("PRAGMA table_info($table)")->fetchAll();
-            foreach ($cols as $c) {
-                if (($c['name'] ?? '') === $column) {
-                    return true;
-                }
-            }
-            return false;
-        }
-        $stmt = $pdo->prepare("SHOW COLUMNS FROM `$table` LIKE ?");
-        $stmt->execute([$column]);
-        return (bool)$stmt->fetch();
+        $stmt = $pdo->prepare(
+            "SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND COLUMN_NAME = ?"
+        );
+        $stmt->execute([$table, $column]);
+        return (int)$stmt->fetchColumn() > 0;
     }
 
     private static function tableExists(PDO $pdo, string $table): bool
     {
         try {
-            $stmt = $pdo->query("SELECT 1 FROM $table LIMIT 1");
+            $stmt = $pdo->query("SELECT 1 FROM `$table` LIMIT 1");
             if ($stmt) {
                 $stmt->closeCursor();
             }
@@ -108,11 +109,11 @@ class Database
         }
     }
 
-    private static function ensureInitialized(PDO $pdo, string $driver): void
+    private static function ensureInitialized(PDO $pdo): void
     {
         if (!self::tableExists($pdo, 'categories')) {
             require_once __DIR__ . '/../database/seed.php';
-            MapuSeeder::initialize($pdo, $driver);
+            MapuSeeder::initialize($pdo);
             return;
         }
 
@@ -130,9 +131,7 @@ class Database
             $sportId = (int)$pdo->query("SELECT id FROM categories WHERE slug = 'giay-the-thao' LIMIT 1")->fetchColumn();
             $pNewId  = (int)$pdo->query("SELECT id FROM products WHERE slug = 'giay-new-arrivals' LIMIT 1")->fetchColumn();
             $pOxId   = (int)$pdo->query("SELECT id FROM products WHERE slug = 'giay-oxford-derby-da-nam' LIMIT 1")->fetchColumn();
-            $insPC = $pdo->prepare($driver === 'sqlite'
-                ? "INSERT OR IGNORE INTO product_categories (product_id, category_id) VALUES (?, ?)"
-                : "INSERT IGNORE INTO product_categories (product_id, category_id) VALUES (?, ?)");
+            $insPC = $pdo->prepare("INSERT IGNORE INTO product_categories (product_id, category_id) VALUES (?, ?)");
             if ($pNewId > 0 && $sportId > 0) $insPC->execute([$pNewId, $sportId]);
             if ($pOxId > 0 && $giayId > 0) $insPC->execute([$pOxId, $giayId]);
             $inList = implode(',', array_map('intval', $bstIds));
@@ -140,8 +139,8 @@ class Database
             $pdo->exec("DELETE FROM categories WHERE id IN ($inList)");
         }
 
-        // 3. Nâng cấp & chuẩn hóa 1NF -> 2NF -> 3NF (colors, product_images, product_specs, product_variants.color_id, user_carts, orders.coupon_id, posts.author_id)
-        self::ensureNormalized3NFSchema($pdo, $driver);
+        // 3. Nâng cấp & chuẩn hóa 1NF -> 2NF -> 3NF (nếu đang nâng cấp từ database MySQL phiên bản cũ)
+        self::ensureNormalized3NFSchema($pdo);
 
         // 4. Đảm bảo giá & ảnh biến thể đầy đủ
         self::ensureVariantPricesAndImages($pdo);
@@ -150,15 +149,14 @@ class Database
         self::normalizeGenericDemoAccounts($pdo);
     }
 
-    private static function ensureNormalized3NFSchema(PDO $pdo, string $driver): void
+    private static function ensureNormalized3NFSchema(PDO $pdo): void
     {
-        $ai = ($driver === 'sqlite') ? 'INTEGER PRIMARY KEY AUTOINCREMENT' : 'INT AUTO_INCREMENT PRIMARY KEY';
-        $engine = ($driver === 'sqlite') ? '' : ' ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci';
+        $engine = ' ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci';
 
         // --- A. Bảng colors (Chuẩn 3NF: tách phụ thuộc bắc cầu color_name -> color_hex) ---
         if (!self::tableExists($pdo, 'colors')) {
             $pdo->exec("CREATE TABLE IF NOT EXISTS colors (
-                id $ai,
+                id INT AUTO_INCREMENT PRIMARY KEY,
                 name VARCHAR(60) NOT NULL UNIQUE,
                 hex_code VARCHAR(20) NOT NULL DEFAULT '#111111'
             )$engine");
@@ -170,24 +168,19 @@ class Database
                 'Xám' => '#6B7280', 'Nâu' => '#8B6248', 'Nâu đậm' => '#4A2C1D',
                 'Xanh lá cây' => '#16A34A', 'Xanh lá đậm' => '#14535E',
             ];
-            $insC = $pdo->prepare($driver === 'sqlite'
-                ? "INSERT OR IGNORE INTO colors (name, hex_code) VALUES (?, ?)"
-                : "INSERT IGNORE INTO colors (name, hex_code) VALUES (?, ?)");
+            $insC = $pdo->prepare("INSERT IGNORE INTO colors (name, hex_code) VALUES (?, ?)");
             foreach ($defaultColors as $cName => $cHex) {
                 $insC->execute([$cName, $cHex]);
             }
         }
 
         // --- B. Chuyển đổi product_variants sang dùng color_id (FK -> colors.id) ---
-        if (!self::tableHasColumn($pdo, $driver, 'product_variants', 'price')) {
+        if (!self::tableHasColumn($pdo, 'product_variants', 'price')) {
             $pdo->exec("ALTER TABLE product_variants ADD COLUMN price INT NULL");
         }
-        if (!self::tableHasColumn($pdo, $driver, 'product_variants', 'color_id')) {
-            // Thu thập toàn bộ màu đang có trong product_variants vào bảng colors
+        if (!self::tableHasColumn($pdo, 'product_variants', 'color_id')) {
             $distinctColors = $pdo->query("SELECT DISTINCT color_name, color_hex FROM product_variants")->fetchAll();
-            $insC = $pdo->prepare($driver === 'sqlite'
-                ? "INSERT OR IGNORE INTO colors (name, hex_code) VALUES (?, ?)"
-                : "INSERT IGNORE INTO colors (name, hex_code) VALUES (?, ?)");
+            $insC = $pdo->prepare("INSERT IGNORE INTO colors (name, hex_code) VALUES (?, ?)");
             foreach ($distinctColors as $dc) {
                 $cn = trim((string)($dc['color_name'] ?? ''));
                 if ($cn !== '') {
@@ -195,90 +188,48 @@ class Database
                 }
             }
 
-            unset($insC, $distinctColors);
-
-            if ($driver === 'sqlite') {
-                $pdo->exec('PRAGMA foreign_keys = OFF;');
-                $pdo->exec("CREATE TABLE product_variants_new (
-                    id INTEGER PRIMARY KEY AUTOINCREMENT,
-                    product_id INT NOT NULL,
-                    color_id INT NOT NULL,
-                    size_label VARCHAR(20) NOT NULL DEFAULT '40',
-                    price INT NULL,
-                    stock INT NOT NULL DEFAULT 10,
-                    image VARCHAR(255) DEFAULT '',
-                    UNIQUE (product_id, color_id, size_label)
-                )");
-                $pdo->exec("
-                    INSERT OR IGNORE INTO product_variants_new (id, product_id, color_id, size_label, price, stock, image)
-                    SELECT pv.id, pv.product_id, c.id, pv.size_label, pv.price, pv.stock, pv.image
-                    FROM product_variants pv
-                    JOIN colors c ON c.name = pv.color_name
-                ");
-                $pdo->exec("DROP TABLE product_variants");
-                $pdo->exec("ALTER TABLE product_variants_new RENAME TO product_variants");
-                $pdo->exec('PRAGMA foreign_keys = ON;');
-            } else {
-                $pdo->exec("ALTER TABLE product_variants ADD COLUMN color_id INT NULL AFTER product_id");
-                $pdo->exec("UPDATE product_variants pv JOIN colors c ON c.name = pv.color_name SET pv.color_id = c.id");
-                $fallbackColorId = (int)$pdo->query("SELECT id FROM colors ORDER BY id ASC LIMIT 1")->fetchColumn();
-                if ($fallbackColorId > 0) {
-                    $pdo->exec("UPDATE product_variants SET color_id = $fallbackColorId WHERE color_id IS NULL");
-                }
-                $pdo->exec("ALTER TABLE product_variants MODIFY COLUMN color_id INT NOT NULL");
-                try {
-                    $pdo->exec("ALTER TABLE product_variants ADD CONSTRAINT fk_var_color FOREIGN KEY (color_id) REFERENCES colors(id) ON DELETE RESTRICT");
-                } catch (PDOException $e) {}
-                try {
-                    $pdo->exec("ALTER TABLE product_variants DROP COLUMN color_name, DROP COLUMN color_hex");
-                } catch (PDOException $e) {}
+            $pdo->exec("ALTER TABLE product_variants ADD COLUMN color_id INT NULL AFTER product_id");
+            $pdo->exec("UPDATE product_variants pv JOIN colors c ON c.name = pv.color_name SET pv.color_id = c.id");
+            $fallbackColorId = (int)$pdo->query("SELECT id FROM colors ORDER BY id ASC LIMIT 1")->fetchColumn();
+            if ($fallbackColorId > 0) {
+                $pdo->exec("UPDATE product_variants SET color_id = $fallbackColorId WHERE color_id IS NULL");
             }
+            $pdo->exec("ALTER TABLE product_variants MODIFY COLUMN color_id INT NOT NULL");
+            try {
+                $pdo->exec("ALTER TABLE product_variants ADD CONSTRAINT fk_var_color FOREIGN KEY (color_id) REFERENCES colors(id) ON DELETE RESTRICT");
+            } catch (PDOException $e) {}
+            try {
+                $pdo->exec("ALTER TABLE product_variants DROP COLUMN color_name, DROP COLUMN color_hex");
+            } catch (PDOException $e) {}
+            try {
+                $pdo->exec("ALTER TABLE product_variants ADD UNIQUE KEY uq_product_color_size (product_id, color_id, size_label)");
+            } catch (PDOException $e) {}
         }
 
         // --- C. Bảng product_images & product_specs (Chuẩn 1NF: thay thế gallery_json & specs_json) ---
         if (!self::tableExists($pdo, 'product_images')) {
-            if ($driver === 'sqlite') {
-                $pdo->exec("CREATE TABLE IF NOT EXISTS product_images (
-                    id INTEGER PRIMARY KEY AUTOINCREMENT,
-                    product_id INT NOT NULL,
-                    image_path VARCHAR(255) NOT NULL,
-                    sort_order INT NOT NULL DEFAULT 0
-                )");
-            } else {
-                $pdo->exec("CREATE TABLE IF NOT EXISTS product_images (
-                    id INT AUTO_INCREMENT PRIMARY KEY,
-                    product_id INT NOT NULL,
-                    image_path VARCHAR(255) NOT NULL,
-                    sort_order INT NOT NULL DEFAULT 0,
-                    CONSTRAINT fk_pi_product FOREIGN KEY (product_id) REFERENCES products(id) ON DELETE CASCADE
-                )$engine");
-            }
+            $pdo->exec("CREATE TABLE IF NOT EXISTS product_images (
+                id INT AUTO_INCREMENT PRIMARY KEY,
+                product_id INT NOT NULL,
+                image_path VARCHAR(255) NOT NULL,
+                sort_order INT NOT NULL DEFAULT 0,
+                CONSTRAINT fk_pi_product FOREIGN KEY (product_id) REFERENCES products(id) ON DELETE CASCADE
+            )$engine");
         }
 
         if (!self::tableExists($pdo, 'product_specs')) {
-            if ($driver === 'sqlite') {
-                $pdo->exec("CREATE TABLE IF NOT EXISTS product_specs (
-                    id INTEGER PRIMARY KEY AUTOINCREMENT,
-                    product_id INT NOT NULL,
-                    spec_label VARCHAR(100) NOT NULL,
-                    spec_value VARCHAR(255) NOT NULL,
-                    sort_order INT NOT NULL DEFAULT 0
-                )");
-            } else {
-                $pdo->exec("CREATE TABLE IF NOT EXISTS product_specs (
-                    id INT AUTO_INCREMENT PRIMARY KEY,
-                    product_id INT NOT NULL,
-                    spec_label VARCHAR(100) NOT NULL,
-                    spec_value VARCHAR(255) NOT NULL,
-                    sort_order INT NOT NULL DEFAULT 0,
-                    CONSTRAINT fk_ps_product FOREIGN KEY (product_id) REFERENCES products(id) ON DELETE CASCADE
-                )$engine");
-            }
+            $pdo->exec("CREATE TABLE IF NOT EXISTS product_specs (
+                id INT AUTO_INCREMENT PRIMARY KEY,
+                product_id INT NOT NULL,
+                spec_label VARCHAR(100) NOT NULL,
+                spec_value VARCHAR(255) NOT NULL,
+                sort_order INT NOT NULL DEFAULT 0,
+                CONSTRAINT fk_ps_product FOREIGN KEY (product_id) REFERENCES products(id) ON DELETE CASCADE
+            )$engine");
         }
 
-        // Di trú dữ liệu từ gallery_json & specs_json (nếu cột cũ còn tồn tại) rồi xóa cột JSON
-        $hasGalleryJson = self::tableHasColumn($pdo, $driver, 'products', 'gallery_json');
-        $hasSpecsJson   = self::tableHasColumn($pdo, $driver, 'products', 'specs_json');
+        $hasGalleryJson = self::tableHasColumn($pdo, 'products', 'gallery_json');
+        $hasSpecsJson   = self::tableHasColumn($pdo, 'products', 'specs_json');
         if ($hasGalleryJson || $hasSpecsJson) {
             $selCols = 'id, image' . ($hasGalleryJson ? ', gallery_json' : '') . ($hasSpecsJson ? ', specs_json' : '');
             $allP = $pdo->query("SELECT $selCols FROM products")->fetchAll();
@@ -325,102 +276,48 @@ class Database
                 }
             }
 
-            $chkPI->closeCursor();
-            $chkPS->closeCursor();
-            unset($chkPI, $insPI, $chkPS, $insPS, $allP);
-
-            if ($driver === 'sqlite') {
-                $statusExpr = self::tableHasColumn($pdo, $driver, 'products', 'status') ? 'status' : "'published'";
-                $pdo->exec('PRAGMA foreign_keys = OFF;');
-                $pdo->exec("CREATE TABLE products_new (
-                    id INTEGER PRIMARY KEY AUTOINCREMENT,
-                    name VARCHAR(255) NOT NULL,
-                    slug VARCHAR(255) NOT NULL UNIQUE,
-                    sku VARCHAR(60) DEFAULT '',
-                    price INT NOT NULL DEFAULT 0,
-                    sale_price INT NULL,
-                    short_desc TEXT,
-                    description TEXT,
-                    image VARCHAR(255) NOT NULL,
-                    stock INT NOT NULL DEFAULT 10,
-                    is_featured TINYINT(1) NOT NULL DEFAULT 0,
-                    status VARCHAR(20) NOT NULL DEFAULT 'published',
-                    created_at DATETIME DEFAULT CURRENT_TIMESTAMP
-                )");
-                $pdo->exec("
-                    INSERT INTO products_new (id, name, slug, sku, price, sale_price, short_desc, description, image, stock, is_featured, status, created_at)
-                    SELECT id, name, slug, sku, price, sale_price, short_desc, description, image, stock, is_featured, $statusExpr, created_at
-                    FROM products
-                ");
-                $pdo->exec("DROP TABLE products");
-                $pdo->exec("ALTER TABLE products_new RENAME TO products");
-                $pdo->exec('PRAGMA foreign_keys = ON;');
-            } else {
-                if ($hasGalleryJson) {
-                    try { $pdo->exec("ALTER TABLE products DROP COLUMN gallery_json"); } catch (PDOException $e) {}
-                }
-                if ($hasSpecsJson) {
-                    try { $pdo->exec("ALTER TABLE products DROP COLUMN specs_json"); } catch (PDOException $e) {}
-                }
+            if ($hasGalleryJson) {
+                try { $pdo->exec("ALTER TABLE products DROP COLUMN gallery_json"); } catch (PDOException $e) {}
+            }
+            if ($hasSpecsJson) {
+                try { $pdo->exec("ALTER TABLE products DROP COLUMN specs_json"); } catch (PDOException $e) {}
             }
         }
 
         // --- D. Bảng user_carts chuẩn 3NF (chỉ tham chiếu user_id, product_id, variant_id) ---
         if (!self::tableExists($pdo, 'user_carts')) {
-            if ($driver === 'sqlite') {
-                $pdo->exec("CREATE TABLE IF NOT EXISTS user_carts (
-                    id INTEGER PRIMARY KEY AUTOINCREMENT,
-                    user_id INT NOT NULL,
-                    product_id INT NOT NULL,
-                    variant_id INT NULL,
-                    quantity INT NOT NULL DEFAULT 1,
-                    updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
-                    UNIQUE (user_id, product_id, variant_id)
-                )");
-            } else {
-                $pdo->exec("CREATE TABLE IF NOT EXISTS user_carts (
-                    id INT AUTO_INCREMENT PRIMARY KEY,
-                    user_id INT NOT NULL,
-                    product_id INT NOT NULL,
-                    variant_id INT NULL,
-                    quantity INT NOT NULL DEFAULT 1,
-                    updated_at DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-                    UNIQUE KEY uq_user_cart_item (user_id, product_id, variant_id),
-                    CONSTRAINT fk_uc_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
-                    CONSTRAINT fk_uc_product FOREIGN KEY (product_id) REFERENCES products(id) ON DELETE CASCADE,
-                    CONSTRAINT fk_uc_variant FOREIGN KEY (variant_id) REFERENCES product_variants(id) ON DELETE CASCADE
-                )$engine");
-            }
-        } elseif (self::tableHasColumn($pdo, $driver, 'user_carts', 'color_name')) {
-            // Nâng cấp user_carts bản cũ có color_name/size_label sang 3NF
-            if ($driver === 'sqlite') {
-                $pdo->exec("CREATE TABLE user_carts_new (
-                    id INTEGER PRIMARY KEY AUTOINCREMENT,
-                    user_id INT NOT NULL,
-                    product_id INT NOT NULL,
-                    variant_id INT NULL,
-                    quantity INT NOT NULL DEFAULT 1,
-                    updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
-                    UNIQUE (user_id, product_id, variant_id)
-                )");
-                $pdo->exec("INSERT OR IGNORE INTO user_carts_new (id, user_id, product_id, variant_id, quantity, updated_at) SELECT id, user_id, product_id, variant_id, quantity, updated_at FROM user_carts");
-                $pdo->exec("DROP TABLE user_carts");
-                $pdo->exec("ALTER TABLE user_carts_new RENAME TO user_carts");
-            } else {
-                try { $pdo->exec("ALTER TABLE user_carts DROP INDEX uq_user_cart_item"); } catch (PDOException $e) {}
-                try { $pdo->exec("ALTER TABLE user_carts DROP COLUMN color_name, DROP COLUMN size_label"); } catch (PDOException $e) {}
-                try { $pdo->exec("ALTER TABLE user_carts ADD UNIQUE KEY uq_user_cart_item (user_id, product_id, variant_id)"); } catch (PDOException $e) {}
-            }
+            $pdo->exec("CREATE TABLE IF NOT EXISTS user_carts (
+                id INT AUTO_INCREMENT PRIMARY KEY,
+                user_id INT NOT NULL,
+                product_id INT NOT NULL,
+                variant_id INT NULL,
+                quantity INT NOT NULL DEFAULT 1,
+                updated_at DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                UNIQUE KEY uq_user_cart_item (user_id, product_id, variant_id),
+                CONSTRAINT fk_uc_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+                CONSTRAINT fk_uc_product FOREIGN KEY (product_id) REFERENCES products(id) ON DELETE CASCADE,
+                CONSTRAINT fk_uc_variant FOREIGN KEY (variant_id) REFERENCES product_variants(id) ON DELETE CASCADE
+            )$engine");
+        } elseif (self::tableHasColumn($pdo, 'user_carts', 'color_name')) {
+            try { $pdo->exec("ALTER TABLE user_carts DROP INDEX uq_user_cart_item"); } catch (PDOException $e) {}
+            try { $pdo->exec("ALTER TABLE user_carts DROP COLUMN color_name, DROP COLUMN size_label"); } catch (PDOException $e) {}
+            try { $pdo->exec("ALTER TABLE user_carts ADD UNIQUE KEY uq_user_cart_item (user_id, product_id, variant_id)"); } catch (PDOException $e) {}
         }
 
         // --- E. Khóa ngoại bổ sung: orders.coupon_id & posts.author_id ---
-        if (!self::tableHasColumn($pdo, $driver, 'orders', 'coupon_id')) {
-            $pdo->exec("ALTER TABLE orders ADD COLUMN coupon_id INT NULL");
+        if (!self::tableHasColumn($pdo, 'orders', 'coupon_id')) {
+            $pdo->exec("ALTER TABLE orders ADD COLUMN coupon_id INT NULL AFTER user_id");
             $pdo->exec("UPDATE orders SET coupon_id = (SELECT id FROM coupons WHERE UPPER(coupons.code) = UPPER(orders.coupon_code) LIMIT 1) WHERE coupon_code != ''");
+            try {
+                $pdo->exec("ALTER TABLE orders ADD CONSTRAINT fk_order_coupon FOREIGN KEY (coupon_id) REFERENCES coupons(id) ON DELETE SET NULL");
+            } catch (PDOException $e) {}
         }
-        if (!self::tableHasColumn($pdo, $driver, 'posts', 'author_id')) {
-            $pdo->exec("ALTER TABLE posts ADD COLUMN author_id INT NULL");
+        if (!self::tableHasColumn($pdo, 'posts', 'author_id')) {
+            $pdo->exec("ALTER TABLE posts ADD COLUMN author_id INT NULL AFTER category_label");
             $pdo->exec("UPDATE posts SET author_id = (SELECT id FROM users WHERE users.username = posts.author_name LIMIT 1) WHERE author_name != ''");
+            try {
+                $pdo->exec("ALTER TABLE posts ADD CONSTRAINT fk_post_author FOREIGN KEY (author_id) REFERENCES users(id) ON DELETE SET NULL");
+            } catch (PDOException $e) {}
         }
     }
 

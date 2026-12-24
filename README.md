@@ -1,4 +1,4 @@
-# Website Bán Giày – Dép Mapu (Thuần PHP + MySQL/SQLite)
+# Website Bán Giày – Dép Mapu (Thuần PHP + MySQL)
 
 Dự án xây dựng website thương mại điện tử **Giày – dép Mapu** bằng **PHP thuần** (không sử dụng WordPress hay framework nặng), tổ chức theo **kiến trúc Module hóa** gọn gàng cho cả giao diện khách hàng và hệ thống quản trị.
 
@@ -54,7 +54,7 @@ mapu-shop/
 ├── .htaccess                     # Cấu hình URL sạch (Apache)
 ├── config/
 │   ├── app.php                   # Thông tin cấu hình website
-│   └── database.php              # Kết nối PDO (MySQL/SQLite) & tự động khởi tạo CSDL
+│   └── database.php              # Kết nối PDO MySQL & tự động khởi tạo CSDL chuẩn 3NF
 ├── database/
 │   ├── mapu_shop.sql             # Script SQL cho MySQL
 │   └── seed.php                  # Dữ liệu mẫu tự động (47 sản phẩm, biến thể, đơn hàng, tin tức)
@@ -110,21 +110,22 @@ CSDL gồm **17 bảng quan hệ** trong `database/mapu_shop.sql`, được chu�
 
 ## 4. Yêu cầu hệ thống & Hướng dẫn cài đặt
 
-- **PHP** `>= 8.1` (bật extension `pdo_mysql` hoặc `pdo_sqlite`)
-- **Apache** (XAMPP / Laragon, bật `mod_rewrite`) hoặc **PHP Built-in Server**
+- **PHP** `>= 8.1` (bật extension `pdo_mysql`)
+- **MySQL / MariaDB** (tích hợp sẵn trong **XAMPP** / Laragon)
+- **Apache** (bật `mod_rewrite`) hoặc **PHP Built-in Server**
 
 ### Cách 1: Chạy trên XAMPP / Laragon (Khuyên dùng)
 1. Clone hoặc copy thư mục `mapu-shop` vào `xampp/htdocs/mapu-shop` (hoặc `laragon/www/mapu-shop`).
-2. Bật **Apache** (và **MySQL** nếu dùng MySQL) trong XAMPP Control Panel.
-3. *(Tùy chọn)* Tạo database `mapu_shop` trong phpMyAdmin và import `database/mapu_shop.sql`. Nếu chưa import hoặc chưa bật MySQL, hệ thống sẽ **tự động khởi tạo CSDL và nạp toàn bộ dữ liệu mẫu** ở lần truy cập đầu tiên.
+2. Mở **XAMPP Control Panel**, bấm **Start** cả **Apache** và **MySQL** (mặc định tự nhận cổng `3307`/`3306`, user `root`, mật khẩu rỗng; có thể chỉnh trong `config/database.php`).
+3. *(Tùy chọn)* Import `database/mapu_shop.sql` vào phpMyAdmin. Nếu chưa tạo database `mapu_shop`, hệ thống sẽ **tự động tạo database, tạo đủ 17 bảng chuẩn 3NF và nạp toàn bộ dữ liệu mẫu** ở lần truy cập đầu tiên.
 4. Truy cập trình duyệt: `http://localhost/mapu-shop`
 
-### Cách 2: Chạy nhanh bằng PHP Built-in Server (Không cần XAMPP/MySQL)
+### Cách 2: Chạy bằng PHP Built-in Server (kết nối MySQL XAMPP)
 ```bash
 cd mapu-shop
 php -S localhost:8000 router.php
 ```
-Sau đó mở trình duyệt tại `http://localhost:8000` (hệ thống tự động khởi tạo file `database/mapu.sqlite` kèm dữ liệu mẫu).
+Đảm bảo dịch vụ **MySQL** trên XAMPP đang chạy, sau đó mở trình duyệt tại `http://localhost:8000`.
 
 ---
 

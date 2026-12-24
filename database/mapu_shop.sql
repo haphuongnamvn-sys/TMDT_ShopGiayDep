@@ -1,7 +1,7 @@
 -- =====================================================================
 -- CƠ SỞ DỮ LIỆU WEBSITE BÁN GIÀY - DÉP MAPU (THUẦN PHP & MYSQL - CHUẨN 3NF)
 -- Học phần: Phát triển ứng dụng Thương mại điện tử (IT6057)
--- Gồm 16 bảng quan hệ chuẩn hóa 1NF -> 2NF -> 3NF, đầy đủ khóa chính/khóa ngoại:
+-- Gồm 17 bảng quan hệ chuẩn hóa 1NF -> 2NF -> 3NF, đầy đủ khóa chính/khóa ngoại:
 --   - Đã tách bảng product_images & product_specs (đạt chuẩn 1NF, không dùng cột JSON)
 --   - Đã tách bảng colors cho product_variants (loại bỏ phụ thuộc bắc cầu color_name -> color_hex)
 --   - Đã chuẩn hóa user_carts chỉ tham chiếu (user_id, product_id, variant_id)
