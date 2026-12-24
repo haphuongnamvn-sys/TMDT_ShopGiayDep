@@ -2,7 +2,8 @@
 /**
  * Module Quản trị: Tổng quan cửa hàng (Dashboard)
  */
-$netSales = (int)$pdo->query("SELECT COALESCE(SUM(total), 0) FROM orders WHERE status = 'completed'")->fetchColumn();
+expireUnpaidSePayOrders($pdo);
+$netSales = (int)$pdo->query("SELECT COALESCE(SUM(total), 0) FROM orders WHERE status = 'completed' AND payment_status = 'paid'")->fetchColumn();
 $totalOrders = (int)$pdo->query("SELECT COUNT(*) FROM orders")->fetchColumn();
 $lowStock = (int)$pdo->query("SELECT COUNT(*) FROM products WHERE stock > 0 AND stock <= 3")->fetchColumn();
 $outStock = (int)$pdo->query("SELECT COUNT(*) FROM products WHERE stock <= 0")->fetchColumn();
@@ -38,7 +39,10 @@ $recentOrders = $pdo->query("SELECT * FROM orders ORDER BY created_at DESC, id D
     <div class="kpi-card">
         <div class="kpi-label">Tình trạng kho hàng</div>
         <div class="kpi-val"><?= $lowStock ?> sắp hết</div>
-        <div class="kpi-sub"><?= $outStock ?> sản phẩm hết hàng</div>
+        <div class="kpi-sub">
+            <?= $outStock ?> sản phẩm hết hàng &middot;
+            <a href="<?= url('quan-tri/san-pham?tab=inventory') ?>">Kiểm tra kho &rarr;</a>
+        </div>
     </div>
 </div>
 
@@ -50,14 +54,23 @@ $recentOrders = $pdo->query("SELECT * FROM orders ORDER BY created_at DESC, id D
         </div>
         <div class="adm-table-wrap">
             <table class="adm-table">
-                <thead><tr><th>Mã</th><th>Khách hàng</th><th>Trạng thái</th><th>Tổng</th></tr></thead>
+                <thead>
+                    <tr>
+                        <th style="width:32%;white-space:nowrap;">Mã</th>
+                        <th style="width:26%;">Khách hàng</th>
+                        <th style="width:22%;white-space:nowrap;">Trạng thái</th>
+                        <th style="width:20%;text-align:right;white-space:nowrap;">Tổng</th>
+                    </tr>
+                </thead>
                 <tbody>
                     <?php foreach ($recentOrders as $ro): ?>
                         <tr>
-                            <td><strong><?= e($ro['order_code']) ?></strong></td>
+                            <td style="white-space:nowrap;"><strong><?= e($ro['order_code']) ?></strong></td>
                             <td><?= e($ro['customer_name']) ?></td>
-                            <td><span class="badge <?= order_status_badge($ro['status']) ?>"><?= e(order_status_label($ro['status'])) ?></span></td>
-                            <td><strong><?= format_vnd((int)$ro['total']) ?></strong></td>
+                            <td style="white-space:nowrap;">
+                                <span class="badge <?= order_status_badge($ro['status']) ?>" style="white-space:nowrap;"><?= e(order_status_label($ro['status'])) ?></span>
+                            </td>
+                            <td style="text-align:right;white-space:nowrap;"><strong><?= format_vnd((int)$ro['total']) ?></strong></td>
                         </tr>
                     <?php endforeach; ?>
                 </tbody>

@@ -26,6 +26,28 @@ if ($editProd) {
 
 $editProdVars = $editProd ? get_product_variants($pdo, (int)$editProd['id']) : [];
 
+$mainImgPath = $editProd['image'] ?? 'assets/images/products/hunter-running-trang.png';
+$productImagePool = [$mainImgPath];
+foreach ($existingGallery as $gp) {
+    if ($gp !== '' && !in_array($gp, $productImagePool, true)) {
+        $productImagePool[] = $gp;
+    }
+}
+$colorImgMap = [];
+foreach ($editProdVars as $ev) {
+    $cn = (string)$ev['color_name'];
+    $vImg = trim((string)($ev['image'] ?? ''));
+    if ($vImg === '') {
+        $vImg = $mainImgPath;
+    }
+    if (!isset($colorImgMap[$cn])) {
+        $colorImgMap[$cn] = $vImg;
+    }
+    if (!in_array($vImg, $productImagePool, true)) {
+        $productImagePool[] = $vImg;
+    }
+}
+
 $defaultColorsCsv = !empty($editProdVars)
     ? implode(', ', array_unique(array_column($editProdVars, 'color_name')))
     : 'Đen, Trắng';
@@ -90,7 +112,7 @@ if (empty($decodedSpecs)) {
                                 <label>Mã hàng (SKU)</label>
                                 <input type="text" value="<?= $editProd && !empty($editProd['sku']) ? e($editProd['sku']) : 'Hệ thống tự sinh khi lưu (VD: MP-0048)' ?>" readonly disabled class="adm-input-readonly">
                             </div>
-                            <small class="adm-help" style="margin-top:10px;">Giá gốc dùng làm giá mặc định khi tạo biến thể mới. Bạn có thể chỉnh giá riêng cho từng biến thể ở tab <strong>Biến thể (Màu &amp; Size)</strong>; số lượng tồn kho được quản lý riêng tại mục <strong>Hàng trong kho</strong>.</small>
+                            <small class="adm-help" style="margin-top:10px;">Giá gốc dùng làm giá mặc định khi tạo biến thể mới. Bạn có thể chỉnh giá riêng cho từng biến thể ở tab <strong>Biến thể (Màu &amp; Size)</strong>; số lượng tồn kho được quản lý tại <a href="<?= url('quan-tri/san-pham?tab=inventory') ?>">tab <strong>Hàng trong kho</strong></a>.</small>
                         </div>
 
                         <div class="adm-pdata-panel" id="pdata-variants">
@@ -133,7 +155,47 @@ if (empty($decodedSpecs)) {
                             </div>
                             <div style="display:flex;justify-content:space-between;align-items:center;margin-top:10px;gap:10px;flex-wrap:wrap;">
                                 <button type="button" class="adm-btn adm-btn-sm" id="admAddVariantRowBtn">+ Thêm dòng biến thể</button>
-                                <small class="adm-help" style="margin:0;">Tự nhập giá riêng cho từng biến thể (tồn kho quản lý tại mục <strong>Hàng trong kho</strong>).</small>
+                                <small class="adm-help" style="margin:0;">Tự nhập giá riêng cho từng biến thể (tồn kho quản lý tại <a href="<?= url('quan-tri/san-pham?tab=inventory') ?>">tab <strong>Hàng trong kho</strong></a>).</small>
+                            </div>
+
+                            <div class="adm-color-img-section" style="margin-top:16px;padding-top:14px;border-top:1px solid #e5e7eb;">
+                                <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;gap:8px;flex-wrap:wrap;">
+                                    <strong style="font-size:13px;">Gán ảnh hiển thị cho từng màu biến thể</strong>
+                                    <small class="adm-help" style="margin:0;">Chọn đúng ảnh trong thư viện sản phẩm để khi khách chọn màu sẽ đổi đúng ảnh.</small>
+                                </div>
+                                <div class="adm-var-table-wrap">
+                                    <table class="adm-var-table">
+                                        <thead>
+                                            <tr>
+                                                <th style="width:160px;">Màu sắc</th>
+                                                <th style="width:56px;">Xem</th>
+                                                <th>Ảnh gán cho màu này</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody id="admColorImageRows">
+                                            <?php foreach ($colorImgMap as $cName => $cImgPath): ?>
+                                                <tr>
+                                                    <td>
+                                                        <input type="hidden" name="color_img_name[]" value="<?= e($cName) ?>">
+                                                        <strong><?= e($cName) ?></strong>
+                                                    </td>
+                                                    <td>
+                                                        <img src="<?= asset($cImgPath) ?>" class="adm-color-img-prev" alt="<?= e($cName) ?>">
+                                                    </td>
+                                                    <td>
+                                                        <select name="color_img_path[]" class="adm-color-img-select">
+                                                            <?php foreach ($productImagePool as $poolPath): ?>
+                                                                <option value="<?= e($poolPath) ?>" data-url="<?= e(asset($poolPath)) ?>" <?= $poolPath === $cImgPath ? 'selected' : '' ?>>
+                                                                    <?= e(basename($poolPath)) ?><?= $poolPath === $mainImgPath ? ' (Ảnh chính)' : '' ?>
+                                                                </option>
+                                                            <?php endforeach; ?>
+                                                        </select>
+                                                    </td>
+                                                </tr>
+                                            <?php endforeach; ?>
+                                        </tbody>
+                                    </table>
+                                </div>
                             </div>
                         </div>
 
@@ -331,6 +393,79 @@ if (empty($decodedSpecs)) {
     const sizesCsvInp = document.getElementById('admSizesCsv');
     const specTbody = document.getElementById('admSpecRows');
     const addSpecBtn = document.getElementById('admAddSpecRowBtn');
+    const colorImgTbody = document.getElementById('admColorImageRows');
+    const productImagePool = <?= json_encode(array_map(function ($p) use ($mainImgPath) {
+        return [
+            'path'  => $p,
+            'url'   => asset($p),
+            'label' => basename($p) . ($p === $mainImgPath ? ' (Ảnh chính)' : ''),
+        ];
+    }, $productImagePool), JSON_UNESCAPED_UNICODE) ?>;
+
+    function bindColorImgSelect(sel) {
+        sel.addEventListener('change', () => {
+            const opt = sel.options[sel.selectedIndex];
+            const prevImg = sel.closest('tr') ? sel.closest('tr').querySelector('.adm-color-img-prev') : null;
+            if (prevImg && opt && opt.dataset.url) {
+                prevImg.src = opt.dataset.url;
+            }
+        });
+    }
+
+    function syncColorImageRows() {
+        if (!varTbody || !colorImgTbody) return;
+        const currentSelections = {};
+        colorImgTbody.querySelectorAll('tr').forEach(tr => {
+            const nInp = tr.querySelector('input[name="color_img_name[]"]');
+            const pSel = tr.querySelector('select[name="color_img_path[]"]');
+            if (nInp && pSel) {
+                currentSelections[nInp.value.trim().toLowerCase()] = pSel.value;
+            }
+        });
+
+        const uniqueColors = [];
+        const seen = {};
+        varTbody.querySelectorAll('input[name="var_color[]"]').forEach(inp => {
+            const c = inp.value.trim();
+            const key = c.toLowerCase();
+            if (c !== '' && !seen[key]) {
+                seen[key] = true;
+                uniqueColors.push(c);
+            }
+        });
+
+        colorImgTbody.innerHTML = '';
+        uniqueColors.forEach(cName => {
+            const key = cName.toLowerCase();
+            const chosenPath = currentSelections[key] || (productImagePool[0] ? productImagePool[0].path : '');
+            const chosenObj = productImagePool.find(x => x.path === chosenPath) || productImagePool[0] || { path: '', url: '', label: '' };
+            const tr = document.createElement('tr');
+            const optionsHtml = productImagePool.map(item =>
+                '<option value="' + escHtml(item.path) + '" data-url="' + escHtml(item.url) + '"' + (item.path === chosenObj.path ? ' selected' : '') + '>' + escHtml(item.label) + '</option>'
+            ).join('');
+            tr.innerHTML =
+                '<td><input type="hidden" name="color_img_name[]" value="' + escHtml(cName) + '"><strong>' + escHtml(cName) + '</strong></td>' +
+                '<td><img src="' + escHtml(chosenObj.url) + '" class="adm-color-img-prev" alt="' + escHtml(cName) + '"></td>' +
+                '<td><select name="color_img_path[]" class="adm-color-img-select">' + optionsHtml + '</select></td>';
+            const sel = tr.querySelector('select');
+            if (sel) bindColorImgSelect(sel);
+            colorImgTbody.appendChild(tr);
+        });
+    }
+
+    if (colorImgTbody) {
+        colorImgTbody.querySelectorAll('.adm-color-img-select').forEach(bindColorImgSelect);
+    }
+    if (varTbody) {
+        varTbody.addEventListener('change', (e) => {
+            if (e.target && e.target.name === 'var_color[]') syncColorImageRows();
+        });
+        varTbody.addEventListener('click', (e) => {
+            if (e.target && e.target.classList.contains('adm-var-del-btn')) {
+                setTimeout(syncColorImageRows, 0);
+            }
+        });
+    }
 
     function syncSpecByLabel(targetLabel, newVal) {
         if (!specTbody || !newVal) return;
@@ -367,6 +502,7 @@ if (empty($decodedSpecs)) {
             });
             syncSpecByLabel('Màu sắc', colors.join(', '));
             syncSpecByLabel('Kích thước', sizes.join(', '));
+            syncColorImageRows();
         });
     }
     if (addRowBtn && varTbody) {

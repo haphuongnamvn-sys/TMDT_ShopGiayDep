@@ -71,7 +71,7 @@
 
 <?php require __DIR__ . '/chatbot-widget.php'; ?>
 
-<script src="<?= asset('assets/js/app.js') ?>?v=7" defer></script>
+<script src="<?= asset('assets/js/app.js') ?>?v=9" defer></script>
 <script src="<?= asset('assets/js/chatbot.js') ?>?v=5" defer></script>
 </body>
 </html>

@@ -87,9 +87,10 @@ if ($act === 'save_product') {
     }
 
     if ($name !== '') {
-        // Giữ nguyên tồn kho hiện có khi sửa sản phẩm (tồn kho quản lý tại mục Hàng trong kho)
+        // Giữ nguyên tồn kho và ảnh màu hiện có khi sửa sản phẩm (tồn kho quản lý tại tab Hàng trong kho)
         $existingProdStock = 10;
         $existingVarStockMap = [];
+        $existingColorImgMap = [];
         if ($id > 0) {
             $stStmt = $pdo->prepare("SELECT stock FROM products WHERE id = ? LIMIT 1");
             $stStmt->execute([$id]);
@@ -98,8 +99,27 @@ if ($act === 'save_product') {
                 $existingProdStock = max(0, (int)$fetchedStock);
             }
             foreach (get_product_variants($pdo, $id) as $evRow) {
-                $evKey = mb_strtolower(trim((string)$evRow['color_name']), 'UTF-8') . '|' . mb_strtolower(trim((string)$evRow['size_label']), 'UTF-8');
+                $cLower = mb_strtolower(trim((string)$evRow['color_name']), 'UTF-8');
+                $evKey = $cLower . '|' . mb_strtolower(trim((string)$evRow['size_label']), 'UTF-8');
                 $existingVarStockMap[$evKey] = max(0, (int)$evRow['stock']);
+                if (!isset($existingColorImgMap[$cLower]) && !empty($evRow['image'])) {
+                    $existingColorImgMap[$cLower] = (string)$evRow['image'];
+                }
+            }
+        }
+
+        // Đọc mapping ảnh trực tiếp cho từng màu do Admin chọn (không map theo index gây lệch ảnh)
+        $postedColorImgMap = [];
+        $cImgNames = (array)($_POST['color_img_name'] ?? []);
+        $cImgPaths = (array)($_POST['color_img_path'] ?? []);
+        for ($ci = 0; $ci < count($cImgNames); $ci++) {
+            $cnKey = mb_strtolower(trim((string)($cImgNames[$ci] ?? '')), 'UTF-8');
+            $cnPath = trim((string)($cImgPaths[$ci] ?? ''));
+            if ($cnKey !== '' && $cnPath !== '') {
+                $postedColorImgMap[$cnKey] = $cnPath;
+                if (!in_array($cnPath, $galleryList, true)) {
+                    $galleryList[] = $cnPath;
+                }
             }
         }
 
@@ -109,7 +129,6 @@ if ($act === 'save_product') {
         $varPrices = (array)($_POST['var_price'] ?? []);
         $customVariants = [];
         $seenVarKeys = [];
-        $colorImgOrder = [];
 
         for ($vi = 0; $vi < count($varColors); $vi++) {
             $vc = trim((string)($varColors[$vi] ?? ''));
@@ -117,17 +136,15 @@ if ($act === 'save_product') {
             if ($vc === '' && $vs === '') continue;
             if ($vc === '') $vc = 'Mặc định';
             if ($vs === '') $vs = 'Freesize';
-            $vKey = mb_strtolower($vc, 'UTF-8') . '|' . mb_strtolower($vs, 'UTF-8');
+            $vcLower = mb_strtolower($vc, 'UTF-8');
+            $vKey = $vcLower . '|' . mb_strtolower($vs, 'UTF-8');
             if (isset($seenVarKeys[$vKey])) continue;
             $seenVarKeys[$vKey] = true;
 
-            if (!isset($colorImgOrder[$vc])) {
-                $colorImgOrder[$vc] = count($colorImgOrder);
-            }
             $vp = max(0, (int)($varPrices[$vi] ?? $price));
             if ($vp <= 0) $vp = $price;
             $vst = array_key_exists($vKey, $existingVarStockMap) ? $existingVarStockMap[$vKey] : 10;
-            $vImg = $galleryList[$colorImgOrder[$vc]] ?? $imgPath;
+            $vImg = $postedColorImgMap[$vcLower] ?? ($existingColorImgMap[$vcLower] ?? $imgPath);
             $customVariants[] = [
                 'color' => $vc,
                 'size'  => $vs,
@@ -187,11 +204,41 @@ if ($act === 'save_product') {
             $prodId = $id;
 
             if (!empty($customVariants)) {
-                $pdo->prepare("DELETE FROM product_variants WHERE product_id = ?")->execute([$prodId]);
+                // Cập nhật in-place để bảo toàn variant_id đang tham chiếu trong order_items
+                $curRowsStmt = $pdo->prepare("SELECT id, color_id, size_label FROM product_variants WHERE product_id = ?");
+                $curRowsStmt->execute([$prodId]);
+                $existingByPair = [];
+                foreach ($curRowsStmt->fetchAll() as $cr) {
+                    $pairKey = (int)$cr['color_id'] . '|' . mb_strtolower(trim((string)$cr['size_label']), 'UTF-8');
+                    $existingByPair[$pairKey] = (int)$cr['id'];
+                }
+
+                $keptIds = [];
+                $vUpd = $pdo->prepare("UPDATE product_variants SET price = ?, stock = ?, image = ? WHERE id = ?");
                 $vIns = $pdo->prepare("INSERT INTO product_variants (product_id, color_id, size_label, price, stock, image) VALUES (?, ?, ?, ?, ?, ?)");
                 foreach ($customVariants as $cv) {
                     $cid = get_or_create_color_id($pdo, $cv['color']);
-                    $vIns->execute([$prodId, $cid, $cv['size'], $cv['price'], $cv['stock'], $cv['image']]);
+                    $pairKey = $cid . '|' . mb_strtolower(trim((string)$cv['size']), 'UTF-8');
+                    if (isset($existingByPair[$pairKey])) {
+                        $vid = $existingByPair[$pairKey];
+                        $vUpd->execute([$cv['price'], $cv['stock'], $cv['image'], $vid]);
+                        $keptIds[] = $vid;
+                    } else {
+                        $vIns->execute([$prodId, $cid, $cv['size'], $cv['price'], $cv['stock'], $cv['image']]);
+                        $keptIds[] = (int)$pdo->lastInsertId();
+                    }
+                }
+
+                // Chỉ xóa biến thể bị gỡ bỏ nếu chưa nằm trong đơn hàng nào
+                if (!empty($keptIds)) {
+                    $kPh = implode(',', array_fill(0, count($keptIds), '?'));
+                    $delParams = array_merge([$prodId], $keptIds);
+                    $pdo->prepare("
+                        DELETE FROM product_variants
+                        WHERE product_id = ?
+                          AND id NOT IN ($kPh)
+                          AND id NOT IN (SELECT variant_id FROM order_items WHERE variant_id IS NOT NULL)
+                    ")->execute($delParams);
                 }
             }
             flash_set('success', 'Đã cập nhật sản phẩm "' . $name . '".');
@@ -207,9 +254,10 @@ if ($act === 'save_product') {
                     $vIns->execute([$prodId, $cid, $cv['size'], $cv['price'], $cv['stock'], $cv['image']]);
                 }
             } else {
-                foreach ($fallbackColors as $cIdx => $c) {
+                foreach ($fallbackColors as $c) {
                     $cid = get_or_create_color_id($pdo, $c);
-                    $vImg = $galleryList[$cIdx] ?? $imgPath;
+                    $cLow = mb_strtolower($c, 'UTF-8');
+                    $vImg = $postedColorImgMap[$cLow] ?? $imgPath;
                     foreach ($fallbackSizes as $s) {
                         $vIns->execute([$prodId, $cid, $s, $price, 10, $vImg]);
                     }
@@ -233,10 +281,22 @@ if ($act === 'save_product') {
             $psIns->execute([$prodId, $spLabel, $spVal, $spIdx++]);
         }
 
-        // Gán danh mục
+        // Gán danh mục (tự động đồng bộ kèm danh mục cha nếu sản phẩm được gán vào danh mục con)
+        $cleanCatIds = array_values(array_unique(array_filter($catIds, fn($cid) => $cid > 0)));
+        if (!empty($cleanCatIds)) {
+            $ph = implode(',', array_fill(0, count($cleanCatIds), '?'));
+            $pCatStmt = $pdo->prepare("SELECT DISTINCT parent_id FROM categories WHERE id IN ($ph) AND parent_id IS NOT NULL");
+            $pCatStmt->execute($cleanCatIds);
+            foreach ($pCatStmt->fetchAll(PDO::FETCH_COLUMN) as $parentCid) {
+                $pCid = (int)$parentCid;
+                if ($pCid > 0 && !in_array($pCid, $cleanCatIds, true)) {
+                    $cleanCatIds[] = $pCid;
+                }
+            }
+        }
         $pdo->prepare("DELETE FROM product_categories WHERE product_id = ?")->execute([$prodId]);
-        $pcIns = $pdo->prepare("INSERT INTO product_categories (product_id, category_id) VALUES (?, ?)");
-        foreach ($catIds as $cid) {
+        $pcIns = $pdo->prepare("INSERT IGNORE INTO product_categories (product_id, category_id) VALUES (?, ?)");
+        foreach ($cleanCatIds as $cid) {
             $pcIns->execute([$prodId, $cid]);
         }
     }

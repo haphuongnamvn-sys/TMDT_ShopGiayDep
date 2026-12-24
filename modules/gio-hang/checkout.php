@@ -8,33 +8,55 @@ if (!$user) {
     redirect('dang-nhap');
 }
 
-$cart = cart_get_detailed($pdo);
-if (empty($cart['items'])) {
-    flash_set('error', 'Giỏ hàng của bạn đang trống.');
-    redirect('gio-hang');
+// Tự động hết hạn các đơn SePay quá hạn 15 phút & hoàn tồn kho trước khi đặt đơn mới
+expireUnpaidSePayOrders($pdo);
+
+$checkoutMode = (($_POST['checkout_mode'] ?? $_GET['mode'] ?? '') === 'buy_now') ? 'buy_now' : 'cart';
+$isBuyNow = ($checkoutMode === 'buy_now');
+$checkoutUrl = $isBuyNow ? 'thanh-toan?mode=buy_now' : 'thanh-toan';
+
+if ($isBuyNow) {
+    $cart = buy_now_get_detailed($pdo);
+    if (empty($cart['items'])) {
+        flash_set('error', 'Phiên đặt hàng ngay đã hết hạn hoặc sản phẩm không còn khả dụng.');
+        redirect('san-pham');
+    }
+} else {
+    $cart = cart_get_detailed($pdo);
+    if (empty($cart['items'])) {
+        flash_set('error', 'Giỏ hàng của bạn đang trống.');
+        redirect('gio-hang');
+    }
 }
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (!csrf_verify()) {
         flash_set('error', 'Phiên làm việc hết hạn, vui lòng thử lại.');
-        redirect('thanh-toan');
+        redirect($checkoutUrl);
     }
 
     if (($_POST['form_action'] ?? '') === 'apply_coupon') {
         $code = strtoupper(trim((string)($_POST['coupon_code'] ?? '')));
+        $couponSessionKey = $isBuyNow ? 'buy_now_coupon_code' : 'coupon_code';
         if ($code === '') {
-            unset($_SESSION['coupon_code']);
+            unset($_SESSION[$couponSessionKey]);
+            flash_set('success', 'Đã gỡ mã giảm giá.');
         } else {
             $cStmt = $pdo->prepare("SELECT * FROM coupons WHERE UPPER(code) = ? AND is_active = 1 LIMIT 1");
             $cStmt->execute([$code]);
-            if ($cStmt->fetch()) {
-                $_SESSION['coupon_code'] = $code;
-                flash_set('success', 'Áp dụng mã giảm giá "' . $code . '" thành công!');
+            $couponRow = $cStmt->fetch();
+            if ($couponRow) {
+                $_SESSION[$couponSessionKey] = $couponRow['code'];
+                if ($cart['subtotal'] < (int)$couponRow['min_order']) {
+                    flash_set('error', 'Đơn hàng chưa đạt giá trị tối thiểu ' . format_vnd((int)$couponRow['min_order']) . ' để áp dụng mã "' . $couponRow['code'] . '".');
+                } else {
+                    flash_set('success', 'Áp dụng mã giảm giá "' . $couponRow['code'] . '" thành công!');
+                }
             } else {
                 flash_set('error', 'Mã giảm giá không hợp lệ.');
             }
         }
-        redirect('thanh-toan');
+        redirect($checkoutUrl);
     }
 
     $email   = trim((string)($_POST['customer_email'] ?? ''));
@@ -42,27 +64,57 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $phone   = trim((string)($_POST['customer_phone'] ?? ''));
     $address = trim((string)($_POST['shipping_address'] ?? ''));
     $city    = trim((string)($_POST['shipping_city'] ?? 'Hà Nội'));
-    $payment = in_array($_POST['payment_method'] ?? '', ['bank_transfer', 'cod'], true) ? $_POST['payment_method'] : 'bank_transfer';
+    $rawPayment = trim((string)($_POST['payment_method'] ?? ''));
     $note    = trim((string)($_POST['note'] ?? ''));
+
+    if (!in_array($rawPayment, ['sepay', 'cod'], true)) {
+        flash_set('error', 'Phương thức thanh toán không hợp lệ. Vui lòng chọn SePay / VietQR hoặc Thanh toán khi nhận hàng.');
+        redirect($checkoutUrl);
+    }
+    $payment = $rawPayment;
 
     if ($email === '' || !filter_var($email, FILTER_VALIDATE_EMAIL) || $name === '' || $phone === '' || $address === '') {
         flash_set('error', 'Vui lòng nhập đầy đủ Email, Họ tên, Số điện thoại và Địa chỉ nhận hàng.');
-        redirect('thanh-toan');
+        redirect($checkoutUrl);
     }
+
+    $sepayCfg = sepay_config();
+    $expireMinutes = max(1, (int)($sepayCfg['expire_minutes'] ?? 15));
 
     $pdo->beginTransaction();
     try {
-        $lastNum = 324;
-        $maxRow = $pdo->query("SELECT order_code FROM orders ORDER BY id DESC LIMIT 1")->fetch();
-        if ($maxRow && preg_match('/(\d+)/', $maxRow['order_code'], $m)) {
-            $lastNum = max($lastNum, (int)$m[1]);
+        // Kiểm tra lại tồn kho thực tế trước khi trừ kho và tạo đơn
+        $chkVarStock = $pdo->prepare("SELECT stock FROM product_variants WHERE id = ? LIMIT 1 FOR UPDATE");
+        $chkProdStock = $pdo->prepare("SELECT stock FROM products WHERE id = ? LIMIT 1 FOR UPDATE");
+        foreach ($cart['items'] as $item) {
+            if (!empty($item['variant_id'])) {
+                $chkVarStock->execute([(int)$item['variant_id']]);
+                $liveStock = (int)$chkVarStock->fetchColumn();
+            } else {
+                $chkProdStock->execute([(int)$item['product_id']]);
+                $liveStock = (int)$chkProdStock->fetchColumn();
+            }
+            if ($liveStock < (int)$item['qty']) {
+                $pdo->rollBack();
+                flash_set('error', 'Sản phẩm "' . $item['name'] . '" chỉ còn ' . $liveStock . ' sản phẩm trong kho.');
+                redirect($checkoutUrl);
+            }
         }
-        $orderCode = '#' . ($lastNum + 1);
-        $status = ($payment === 'bank_transfer') ? 'on_hold' : 'processing';
+
+        $orderCode = sepay_generate_order_code($pdo);
+        $status = ($payment === 'sepay') ? 'on_hold' : 'processing';
+        $paymentStatus = 'unpaid';
+        $paymentExpiresAt = ($payment === 'sepay')
+            ? date('Y-m-d H:i:s', time() + ($expireMinutes * 60))
+            : null;
 
         $stmt = $pdo->prepare("
-            INSERT INTO orders (order_code, user_id, coupon_id, customer_name, customer_email, customer_phone, shipping_address, shipping_city, payment_method, coupon_code, discount_amount, subtotal, total, status, note)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            INSERT INTO orders (
+                order_code, user_id, coupon_id, customer_name, customer_email, customer_phone,
+                shipping_address, shipping_city, payment_method, coupon_code, discount_amount,
+                subtotal, total, status, payment_status, payment_expires_at, note
+            )
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         ");
         $stmt->execute([
             $orderCode,
@@ -75,6 +127,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $cart['subtotal'],
             $cart['total'],
             $status,
+            $paymentStatus,
+            $paymentExpiresAt,
             $note
         ]);
         $orderId = (int)$pdo->lastInsertId();
@@ -99,13 +153,30 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
 
         $pdo->commit();
-        cart_clear($pdo);
+        if ($isBuyNow) {
+            buy_now_clear();
+        } else {
+            cart_clear($pdo);
+        }
         $_SESSION['last_order_id'] = $orderId;
+
+        if ($payment === 'sepay') {
+            $oStmt = $pdo->prepare("SELECT * FROM orders WHERE id = ? LIMIT 1");
+            $oStmt->execute([$orderId]);
+            $sepayOrder = $oStmt->fetch();
+            if ($sepayOrder) {
+                require __DIR__ . '/sepay-redirect.php';
+                exit;
+            }
+        }
+
         redirect('dat-hang-thanh-cong?id=' . $orderId);
     } catch (Throwable $e) {
-        $pdo->rollBack();
+        if ($pdo->inTransaction()) {
+            $pdo->rollBack();
+        }
         flash_set('error', 'Có lỗi khi tạo đơn hàng, vui lòng thử lại.');
-        redirect('thanh-toan');
+        redirect($checkoutUrl);
     }
 }
 
@@ -124,9 +195,12 @@ require __DIR__ . '/../layout/header.php';
 <div class="container checkout-page">
     <div class="checkout-layout">
         <div class="checkout-form-col">
-            <form method="post" action="<?= url('thanh-toan') ?>" id="checkoutForm">
+            <form method="post" action="<?= url($checkoutUrl) ?>" id="checkoutForm">
                 <?= csrf_field() ?>
                 <input type="hidden" name="form_action" value="place_order">
+                <?php if ($isBuyNow): ?>
+                    <input type="hidden" name="checkout_mode" value="buy_now">
+                <?php endif; ?>
 
                 <section class="checkout-section">
                     <h2>Thông tin liên lạc</h2>
@@ -174,11 +248,11 @@ require __DIR__ . '/../layout/header.php';
                     <div class="payment-options-box">
                         <label class="payment-option active" data-payment-card>
                             <div class="payment-option-head">
-                                <input type="radio" name="payment_method" value="bank_transfer" checked>
-                                <span>Chuyển khoản ngân hàng trực tiếp</span>
+                                <input type="radio" name="payment_method" value="sepay" checked>
+                                <span>Thanh toán trực tuyến SePay / VietQR</span>
                             </div>
                             <div class="payment-option-desc">
-                                Thực hiện thanh toán trực tiếp vào tài khoản ngân hàng của chúng tôi. Vui lòng sử dụng ID Đơn hàng của bạn làm tham chiếu thanh toán. Đơn hàng của bạn sẽ không được vận chuyển cho đến khi tiền đã vào tài khoản của chúng tôi.
+                                Quét mã VietQR hoặc chuyển khoản qua cổng thanh toán SePay. Hệ thống tự động xác nhận đơn hàng ngay khi giao dịch hoàn tất. Đơn hàng giữ chỗ trong 15 phút.
                             </div>
                         </label>
 
@@ -242,9 +316,12 @@ require __DIR__ . '/../layout/header.php';
 
                 <details class="coupon-accordion" <?= $cart['coupon_code'] ? 'open' : '' ?>>
                     <summary>Thêm mã giảm giá</summary>
-                    <form method="post" action="<?= url('thanh-toan') ?>" class="coupon-form">
+                    <form method="post" action="<?= url($checkoutUrl) ?>" class="coupon-form">
                         <?= csrf_field() ?>
                         <input type="hidden" name="form_action" value="apply_coupon">
+                        <?php if ($isBuyNow): ?>
+                            <input type="hidden" name="checkout_mode" value="buy_now">
+                        <?php endif; ?>
                         <input type="text" name="coupon_code" value="<?= e($cart['coupon_code']) ?>" placeholder="MAPU10, MAPU50K...">
                         <button type="submit" class="btn-dark-sm">Áp dụng</button>
                     </form>

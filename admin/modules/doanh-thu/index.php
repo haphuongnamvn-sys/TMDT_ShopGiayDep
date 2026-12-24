@@ -2,6 +2,7 @@
 /**
  * Module Quản trị: Thống kê doanh thu & Biểu đồ Chart.js
  */
+expireUnpaidSePayOrders($pdo);
 $summary = $pdo->query("
     SELECT
         COUNT(*) AS total_orders,

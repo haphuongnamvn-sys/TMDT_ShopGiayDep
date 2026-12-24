@@ -27,6 +27,11 @@ if (!$adminUser || !has_admin_permission($pdo, $section)) {
 // Xử lý POST / Xuất CSV của module tương ứng
 require __DIR__ . '/actions.php';
 
+// Chuyển hướng route cũ /quan-tri/kho-hang sang tab Hàng trong kho của Sản phẩm
+if ($section === 'kho-hang') {
+    redirect('quan-tri/san-pham?tab=inventory');
+}
+
 $flashes = flash_get_all();
 $unreadContacts = (int)$pdo->query("SELECT COUNT(*) FROM contacts WHERE is_read = 0")->fetchColumn();
 $onHoldCount = (int)$pdo->query("SELECT COUNT(*) FROM orders WHERE status = 'on_hold'")->fetchColumn();
@@ -54,7 +59,7 @@ $pageHeading = match ($section) {
     <title><?= e($pageHeading) ?> | Quản trị <?= e(SITE_NAME) ?></title>
     <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     <link rel="icon" type="image/svg+xml" href="<?= asset('assets/images/logo-mark.svg') ?>?v=1">
-    <link rel="stylesheet" href="<?= asset('assets/css/admin.css') ?>?v=12">
+    <link rel="stylesheet" href="<?= asset('assets/css/admin.css') ?>?v=15">
     <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
 </head>
 <body>
@@ -78,7 +83,6 @@ $pageHeading = match ($section) {
                 <span>Đơn hàng</span>
                 <span class="adm-nav-badge" id="admOnHoldBadge" <?= $onHoldCount > 0 ? '' : 'style="display:none;"' ?>><?= $onHoldCount ?></span>
             </a>
-            <a href="<?= url('quan-tri/kho-hang') ?>" class="<?= $section === 'kho-hang' ? 'active' : '' ?>"><span>Hàng trong kho</span></a>
             <a href="<?= url('quan-tri/doanh-thu') ?>" class="<?= $section === 'doanh-thu' ? 'active' : '' ?>"><span>Thống kê doanh thu</span></a>
             <a href="<?= url('quan-tri/tai-khoan') ?>" class="<?= $section === 'tai-khoan' ? 'active' : '' ?>"><span>Tài khoản &amp; Phân quyền</span></a>
             <a href="<?= url('quan-tri/tin-tuc') ?>" class="<?= $section === 'tin-tuc' ? 'active' : '' ?>"><span>Tin tức</span></a>
@@ -101,7 +105,6 @@ $pageHeading = match ($section) {
             <div class="adm-user-pill">
                 Xin chào, <strong><?= e($adminUser['display_name'] ?: $adminUser['username']) ?></strong>
                 <span class="badge <?= role_badge_class($adminUser['role']) ?>" style="margin-left:6px;"><?= e(role_label($adminUser['role'])) ?></span>
-                &middot; CSDL: <code><?= e(strtoupper(Database::getDriver())) ?></code>
             </div>
         </div>
 
@@ -159,15 +162,25 @@ $pageHeading = match ($section) {
             if (type === 'variant_stock' && row) {
                 const stCell = row.querySelector('.js-stock-status');
                 if (stCell) {
-                    stCell.innerHTML = data.in_stock
-                        ? '<span class="stock-ok">Còn hàng</span>'
-                        : '<span class="stock-out">Hết hàng</span>';
+                    const st = data.stock_state || (data.in_stock ? 'ok' : 'out');
+                    if (st === 'ok') {
+                        stCell.innerHTML = '<span class="stock-ok">Còn hàng</span>';
+                    } else if (st === 'low') {
+                        stCell.innerHTML = '<span class="stock-low">Sắp hết hàng</span>';
+                    } else {
+                        stCell.innerHTML = '<span class="stock-out">Hết hàng</span>';
+                    }
                 }
             } else if (type === 'order_status' && row) {
                 const badge = row.querySelector('.js-order-badge');
                 if (badge) {
                     badge.className = 'badge js-order-badge ' + (data.badge_class || '');
                     badge.textContent = data.label || '';
+                }
+                const payBadge = row.querySelector('.js-payment-badge');
+                if (payBadge && data.payment_label) {
+                    payBadge.className = 'badge js-payment-badge ' + (data.payment_badge_class || '');
+                    payBadge.textContent = data.payment_label;
                 }
                 const navBadge = document.getElementById('admOnHoldBadge');
                 if (navBadge && typeof data.on_hold_count === 'number') {

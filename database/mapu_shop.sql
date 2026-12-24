@@ -1,7 +1,7 @@
 -- =====================================================================
 -- CƠ SỞ DỮ LIỆU WEBSITE BÁN GIÀY - DÉP MAPU (THUẦN PHP & MYSQL - CHUẨN 3NF)
 -- Học phần: Phát triển ứng dụng Thương mại điện tử (IT6057)
--- Gồm 17 bảng quan hệ chuẩn hóa 1NF -> 2NF -> 3NF, đầy đủ khóa chính/khóa ngoại:
+-- Gồm 18 bảng quan hệ chuẩn hóa 1NF -> 2NF -> 3NF, đầy đủ khóa chính/khóa ngoại:
 --   - Đã tách bảng product_images & product_specs (đạt chuẩn 1NF, không dùng cột JSON)
 --   - Đã tách bảng colors cho product_variants (loại bỏ phụ thuộc bắc cầu color_name -> color_hex)
 --   - Đã chuẩn hóa user_carts chỉ tham chiếu (user_id, product_id, variant_id)
@@ -150,10 +150,28 @@ CREATE TABLE IF NOT EXISTS `orders` (
   `subtotal` INT NOT NULL DEFAULT 0,
   `total` INT NOT NULL DEFAULT 0,
   `status` VARCHAR(30) NOT NULL DEFAULT 'on_hold',
+  `payment_status` VARCHAR(20) NOT NULL DEFAULT 'unpaid',
+  `sepay_transaction_id` VARCHAR(100) NULL,
+  `paid_at` DATETIME NULL,
+  `payment_expires_at` DATETIME NULL,
   `note` TEXT,
   `created_at` DATETIME DEFAULT CURRENT_TIMESTAMP,
+  INDEX `idx_orders_sepay_expire` (`payment_method`, `payment_status`, `payment_expires_at`),
   CONSTRAINT `fk_order_user` FOREIGN KEY (`user_id`) REFERENCES `users`(`id`) ON DELETE SET NULL,
   CONSTRAINT `fk_order_coupon` FOREIGN KEY (`coupon_id`) REFERENCES `coupons`(`id`) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- 11b. Nhật ký giao dịch thanh toán (SePay IPN Webhook)
+CREATE TABLE IF NOT EXISTS `payment_logs` (
+  `id` INT AUTO_INCREMENT PRIMARY KEY,
+  `order_id` INT NULL,
+  `order_code` VARCHAR(30) DEFAULT '',
+  `transaction_id` VARCHAR(100) NULL UNIQUE,
+  `amount` INT NOT NULL DEFAULT 0,
+  `event_type` VARCHAR(50) NOT NULL DEFAULT '',
+  `raw_payload` LONGTEXT,
+  `created_at` DATETIME DEFAULT CURRENT_TIMESTAMP,
+  CONSTRAINT `fk_pl_order` FOREIGN KEY (`order_id`) REFERENCES `orders`(`id`) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- 12. Chi tiết dòng hàng trong đơn (Lưu snapshot tên SP, màu, size & giá lúc mua)

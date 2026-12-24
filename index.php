@@ -24,11 +24,9 @@ require_once __DIR__ . '/config/database.php';
 require_once __DIR__ . '/includes/helpers.php';
 require_once __DIR__ . '/includes/auth.php';
 require_once __DIR__ . '/includes/cart.php';
+require_once __DIR__ . '/includes/sepay.php';
 
 $pdo = Database::getConnection();
-
-// Đồng bộ giỏ hàng từ CSDL (user_carts) nếu người dùng đang đăng nhập
-cart_sync_session($pdo);
 
 // Phân tích đường dẫn (Route)
 $requestUri = parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH) ?: '/';
@@ -40,6 +38,15 @@ $routePath = '/' . trim($routePath, '/');
 if ($routePath === '/index.php') {
     $routePath = '/';
 }
+
+// Webhook IPN SePay công khai (KHÔNG yêu cầu đăng nhập, KHÔNG kiểm tra CSRF)
+if ($routePath === '/api/sepay-ipn') {
+    require __DIR__ . '/api/sepay-ipn.php';
+    exit;
+}
+
+// Đồng bộ giỏ hàng từ CSDL (user_carts) nếu người dùng đang đăng nhập
+cart_sync_session($pdo);
 
 // =====================================================================
 // BẢO MẬT: ẨN ĐƯỜNG DẪN QUẢN TRỊ MẶC ĐỊNH (/wp-admin, /wp-login.php, /admin)
@@ -85,10 +92,15 @@ if ($routePath === '/quan-tri' || str_starts_with($routePath, '/quan-tri/')) {
 }
 
 // =====================================================================
-// API JSON (AJAX Giỏ hàng, Quick View, Mã giảm giá, Chatbot AI)
+// API JSON (AJAX Giỏ hàng, Quick View, Mã giảm giá, Trạng thái thanh toán, Chatbot AI)
 // =====================================================================
 if ($routePath === '/api/chatbot') {
     require __DIR__ . '/api/chatbot.php';
+    exit;
+}
+
+if ($routePath === '/api/payment-status') {
+    require __DIR__ . '/api/payment-status.php';
     exit;
 }
 
@@ -134,6 +146,11 @@ if ($routePath === '/gio-hang') {
 
 if ($routePath === '/thanh-toan') {
     require __DIR__ . '/modules/gio-hang/checkout.php';
+    exit;
+}
+
+if ($routePath === '/thanh-toan/sepay') {
+    require __DIR__ . '/modules/gio-hang/sepay-redirect.php';
     exit;
 }
 

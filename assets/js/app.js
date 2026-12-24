@@ -323,11 +323,11 @@
         const thumbs = document.querySelectorAll('.pd-thumb-btn');
         if (!thumbs.length) return;
         let matched = null;
-        if (colorName) {
-            matched = Array.from(thumbs).find(t => t.dataset.color === colorName);
-        }
-        if (!matched && imgSrc) {
+        if (imgSrc) {
             matched = Array.from(thumbs).find(t => t.dataset.thumb === imgSrc);
+        }
+        if (!matched && colorName) {
+            matched = Array.from(thumbs).find(t => t.dataset.color === colorName);
         }
         if (matched) {
             thumbs.forEach(t => t.classList.remove('active'));
@@ -467,13 +467,13 @@
         if (pdBuyNowBtn) {
             pdBuyNowBtn.addEventListener('click', async () => {
                 const fd = new FormData(addForm);
-                fd.set('action', 'add');
+                fd.set('action', 'buy_now');
                 pdBuyNowBtn.disabled = true;
                 try {
                     const res = await fetch((window.MAPU_BASE || '') + '/api/cart', { method: 'POST', body: fd });
                     const data = await res.json();
                     if (data.ok) {
-                        window.location.href = (window.MAPU_BASE || '') + '/thanh-toan';
+                        window.location.href = data.redirect || ((window.MAPU_BASE || '') + '/thanh-toan?mode=buy_now');
                     } else if (data.require_login) {
                         window.showToast(data.message || 'Vui lòng đăng nhập để mua sản phẩm.', true);
                         setTimeout(() => { window.location.href = data.redirect || ((window.MAPU_BASE || '') + '/dang-nhap'); }, 650);

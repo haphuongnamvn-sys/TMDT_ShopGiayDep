@@ -20,7 +20,7 @@ Dự án xây dựng website thương mại điện tử **Giày – dép Mapu**
   - Bắt buộc đăng nhập để thêm sản phẩm vào giỏ hàng và đặt hàng.
   - Giỏ hàng lưu bền vững theo từng tài khoản trong bảng `user_carts` (đăng xuất hủy sạch session, đăng nhập lại vẫn giữ nguyên giỏ hàng riêng).
   - Cập nhật số lượng, xóa sản phẩm, áp mã giảm giá (`MAPU10`, `MAPU50K`, `FREESHIP`) mượt mà bằng AJAX.
-  - Thanh toán Chuyển khoản ngân hàng hoặc COD, tự động trừ tồn kho và hiển thị trang xác nhận đơn hàng (`/dat-hang-thanh-cong`).
+  - Hỗ trợ **Thanh toán trực tuyến SePay / VietQR** (tự động xác nhận qua IPN, giữ chỗ đơn hàng trong 15 phút) và **Thanh toán khi nhận hàng (COD)**, tự động trừ tồn kho và hiển thị trang xác nhận đơn hàng (`/dat-hang-thanh-cong`).
 - **Tài khoản khách hàng (`/dang-nhap`, `/dang-ky`, `/tai-khoan`)**:
   - Tách riêng trang Đăng nhập và Đăng ký.
   - Quản lý Hồ sơ tài khoản, Lịch sử đơn hàng, Địa chỉ giao hàng và mục **Đổi mật khẩu** riêng.
@@ -29,17 +29,16 @@ Dự án xây dựng website thương mại điện tử **Giày – dép Mapu**
 - **Chatbot AI Tư vấn sản phẩm (`/api/chatbot`)**: Tích hợp trực tiếp **Google Gemini API** kết hợp đọc dữ liệu thật từ MySQL `mapu_shop` (danh mục, sản phẩm còn hàng, màu/size, khoảng giá biến thể và mã giảm giá). Trả về lời tư vấn kèm **thẻ sản phẩm gợi ý** (ảnh, giá, link bấm thẳng vào trang chi tiết) và lưu lịch sử trò chuyện trong `localStorage` (giữ nguyên 17 bảng CSDL chuẩn 3NF).
 
 ### Hệ thống Quản trị thuần PHP (`/quan-tri`)
-- **Thanh điều hướng cố định (`100vh`)** gồm 10 phân hệ độc lập, tách riêng màn hình Danh sách và màn hình Thêm/Sửa:
+- **Thanh điều hướng cố định (`100vh`)** gồm các phân hệ độc lập, tách riêng màn hình Danh sách và màn hình Thêm/Sửa:
   1. **Tổng quan**: KPI doanh thu, sản phẩm bán chạy, đơn chờ duyệt, cảnh báo tồn kho, đơn hàng & đánh giá gần đây.
-  2. **Danh mục**: Quản lý danh mục cha/con, tự động sinh đường dẫn (`slug`) duy nhất.
-  3. **Sản phẩm**: Giao diện tạo/sửa sản phẩm 2 cột hiện đại — tự sinh mã SKU, tải ảnh đại diện & nhiều ảnh biến thể (`product_images`), tạo bảng biến thể (`product_variants` + `colors`) và nhập giá riêng theo từng biến thể, tùy chỉnh bảng **Thông tin bổ sung** (`product_specs`), chọn danh mục cha–con tự đồng bộ.
-  4. **Đơn hàng**: Lọc theo trạng thái, đổi trạng thái đơn hàng **tự động lưu AJAX** không cần tải lại trang.
-  5. **Hàng trong kho**: Quản lý tồn kho từng biến thể (lưu bằng AJAX không load lại trang), đồng bộ tổng tồn kho sản phẩm và **xuất báo cáo CSV**.
-  6. **Thống kê doanh thu**: Biểu đồ doanh thu theo ngày với **Chart.js**, bảng chi tiết theo ngày và **xuất báo cáo CSV**.
-  7. **Tài khoản & Phân quyền**: Thêm tài khoản, phân quyền nhanh (tự lưu AJAX), bảo vệ không tự hạ quyền hoặc tự xóa tài khoản đang đăng nhập.
-  8. **Tin tức**: Đăng và xóa bài viết tin tức.
-  9. **Mã giảm giá**: Tạo và quản lý mã giảm theo `%` hoặc số tiền cố định (kiểm tra trùng mã).
-  10. **Liên hệ**: Xem hộp thư liên hệ của khách hàng kèm bộ đếm tin chưa đọc.
+  2. **Danh mục**: Quản lý danh mục cha/con, tự động sinh đường dẫn (`slug`) duy nhất, chặn xóa an toàn.
+  3. **Sản phẩm (gộp quản lý Hàng trong kho)**: Giao diện tạo/sửa sản phẩm 2 cột hiện đại — tự sinh mã SKU, tải ảnh đại diện & nhiều ảnh biến thể (`product_images`), tạo bảng biến thể (`product_variants` + `colors`) và nhập giá riêng theo từng biến thể, tùy chỉnh bảng **Thông tin bổ sung** (`product_specs`), chọn danh mục cha–con tự đồng bộ; kèm tab **Hàng trong kho** quản lý tồn kho từng biến thể (lưu bằng AJAX) và **xuất báo cáo CSV**.
+  4. **Đơn hàng**: Lọc theo trạng thái, hiển thị chi tiết thời gian đặt & trạng thái thanh toán SePay/COD, đổi trạng thái đơn hàng **tự động lưu AJAX** không cần tải lại trang.
+  5. **Thống kê doanh thu**: Biểu đồ doanh thu theo ngày với **Chart.js**, bảng chi tiết theo ngày và **xuất báo cáo CSV**.
+  6. **Tài khoản & Phân quyền**: Thêm tài khoản, phân quyền nhanh (tự lưu AJAX), bảo vệ không tự hạ quyền hoặc tự xóa tài khoản đang đăng nhập.
+  7. **Tin tức**: Đăng và xóa bài viết tin tức.
+  8. **Mã giảm giá**: Tạo và quản lý mã giảm theo `%` hoặc số tiền cố định (kiểm tra trùng mã).
+  9. **Liên hệ**: Xem hộp thư liên hệ của khách hàng kèm bộ đếm tin chưa đọc.
 - **Bảo mật & Hiệu năng**:
   - Ẩn đường dẫn quản trị mặc định (`/wp-admin`, `/wp-login.php`, `/admin` trả về 404 nếu chưa đăng nhập admin).
   - Chống **Brute Force** (khóa tạm sau 5 lần sai), **CSRF Token**, mã hóa mật khẩu `password_hash`, truy vấn **PDO Prepared Statements** chống SQL Injection, escape đầu ra chống XSS, nén GZIP và `loading="lazy"` cho ảnh.
@@ -49,13 +48,14 @@ Dự án xây dựng website thương mại điện tử **Giày – dép Mapu**
 ## 2. Cấu trúc thư mục (Modular)
 
 ```text
-mapu-shop/
+TMDT_ShopGiayDep/
 ├── index.php                     # Front Controller điều hướng toàn hệ thống
 ├── router.php                    # Router hỗ trợ chạy PHP Built-in Server
 ├── .htaccess                     # Cấu hình URL sạch (Apache)
 ├── config/
 │   ├── app.php                   # Thông tin cấu hình website
-│   └── database.php              # Kết nối PDO MySQL & tự động khởi tạo CSDL chuẩn 3NF
+│   ├── database.php              # Kết nối PDO MySQL & tự động khởi tạo CSDL chuẩn 3NF
+│   └── sepay.php                 # Cấu hình cổng thanh toán SePay / VietQR
 ├── database/
 │   ├── mapu_shop.sql             # Script SQL cho MySQL
 │   └── seed.php                  # Dữ liệu mẫu tự động (47 sản phẩm, biến thể, đơn hàng, tin tức)
@@ -64,7 +64,7 @@ mapu-shop/
 │   ├── auth.php                  # Phiên đăng nhập, phân quyền & chống Brute Force
 │   └── cart.php                  # Nghiệp vụ giỏ hàng & mã giảm giá
 ├── api/
-│   └── handlers.php              # API JSON cho AJAX Giỏ hàng & Quick View
+│   └── handlers.php              # API JSON cho AJAX Giỏ hàng, Quick View & SePay IPN
 ├── assets/
 │   ├── css/                      # style.css (Khách hàng), admin.css (Quản trị)
 │   ├── js/                       # app.js (AJAX bộ lọc, giỏ hàng, biến thể, Quick View)
@@ -111,26 +111,73 @@ CSDL gồm **17 bảng quan hệ** trong `database/mapu_shop.sql`, được chu�
 
 ## 4. Yêu cầu hệ thống & Hướng dẫn cài đặt
 
-- **PHP** `>= 8.1` (bật extension `pdo_mysql`)
+- **PHP** `>= 8.0` (bật extension `pdo_mysql`)
 - **MySQL / MariaDB** (tích hợp sẵn trong **XAMPP** / Laragon)
 - **Apache** (bật `mod_rewrite`) hoặc **PHP Built-in Server**
 
 ### Cách 1: Chạy trên XAMPP / Laragon (Khuyên dùng)
-1. Clone hoặc copy thư mục `mapu-shop` vào `xampp/htdocs/mapu-shop` (hoặc `laragon/www/mapu-shop`).
-2. Mở **XAMPP Control Panel**, bấm **Start** cả **Apache** và **MySQL** (mặc định tự nhận cổng `3307`/`3306`, user `root`, mật khẩu rỗng; có thể chỉnh trong `config/database.php`).
+1. Clone hoặc copy thư mục dự án vào `xampp/htdocs/TMDT_ShopGiayDep` (hoặc `laragon/www/TMDT_ShopGiayDep`).
+2. Mở **XAMPP Control Panel**, bấm **Start** cả **Apache** và **MySQL** (kiểm tra cổng MySQL `3307`/`3306` trong `config/database.php` cho khớp với máy của bạn).
 3. *(Tùy chọn)* Import `database/mapu_shop.sql` vào phpMyAdmin. Nếu chưa tạo database `mapu_shop`, hệ thống sẽ **tự động tạo database, tạo đủ 17 bảng chuẩn 3NF và nạp toàn bộ dữ liệu mẫu** ở lần truy cập đầu tiên.
-4. Truy cập trình duyệt: `http://localhost/mapu-shop`
+4. Truy cập trình duyệt: `http://localhost/TMDT_ShopGiayDep` (hoặc `http://localhost:8080/TMDT_ShopGiayDep` nếu Apache chạy cổng `8080`).
 
 ### Cách 2: Chạy bằng PHP Built-in Server (kết nối MySQL XAMPP)
 ```bash
-cd mapu-shop
+cd TMDT_ShopGiayDep
 php -S localhost:8000 router.php
 ```
 Đảm bảo dịch vụ **MySQL** trên XAMPP đang chạy, sau đó mở trình duyệt tại `http://localhost:8000`.
 
 ---
 
-## 5. Tài khoản & Mã giảm giá mẫu
+## 5. Thiết lập thanh toán SePay / VietQR (Test Mode)
+
+Để trải nghiệm trọn vẹn luồng thanh toán trực tuyến và **tự động xác nhận trạng thái `Đã thanh toán` qua IPN** trên môi trường local (`localhost`), cần mở đường hầm công khai bằng **Ngrok** để máy chủ SePay có thể gọi webhook về máy cục bộ.
+
+### Bước 1: Bật XAMPP và chạy Ngrok
+Mở terminal và chạy lệnh tương ứng với cổng Apache trên máy của bạn:
+```bash
+# Nếu Apache chạy cổng mặc định 80
+ngrok http 80
+
+# Hoặc nếu Apache chạy cổng 8080
+ngrok http 8080
+```
+Copy đường dẫn HTTPS mà Ngrok cung cấp (ví dụ: `https://your-domain.ngrok-free.dev`).
+
+### Bước 2: Cấu hình `config/sepay.php`
+Mở file `config/sepay.php` và cập nhật lại `app_url` (cũng như `merchant_id` / `secret_key` nếu dùng tài khoản SePay Sandbox riêng):
+```php
+return [
+    'merchant_id'    => getenv('SEPAY_MERCHANT_ID') ?: 'YOUR_MERCHANT_ID',
+    'secret_key'     => getenv('SEPAY_SECRET_KEY') ?: 'YOUR_SECRET_KEY',
+    'checkout_url'   => getenv('SEPAY_CHECKOUT_URL') ?: 'https://pay-sandbox.sepay.vn/v1/checkout/init',
+    'app_url'        => rtrim((string)(getenv('SEPAY_APP_URL') ?: 'https://your-domain.ngrok-free.dev/TMDT_ShopGiayDep'), '/'),
+    'expire_minutes' => max(1, (int)(getenv('SEPAY_EXPIRE_MINUTES') ?: 15)),
+    'currency'       => 'VND',
+    'payment_method' => 'BANK_TRANSFER',
+];
+```
+
+### Bước 3: Cấu hình IPN URL trên SePay Sandbox
+1. Đăng nhập trang quản trị SePay tại `https://my.sepay.vn` và bật chế độ **Test Mode (Sandbox)**.
+2. Vào mục **Cấu hình Merchant / IPN**.
+3. Điền **IPN URL** trỏ về endpoint nhận webhook của dự án:
+   ```text
+   https://your-domain.ngrok-free.dev/TMDT_ShopGiayDep/api/sepay-ipn
+   ```
+4. Bấm **Lưu / Cập nhật**.
+
+### Bước 4: Kiểm thử luồng thanh toán
+1. Truy cập website thông qua link Ngrok: `https://your-domain.ngrok-free.dev/TMDT_ShopGiayDep`.
+2. Đăng nhập tài khoản khách hàng, chọn sản phẩm và đặt hàng với phương thức **Thanh toán trực tuyến SePay / VietQR**.
+3. Trên trang SePay Sandbox, xác nhận thanh toán thử nghiệm → hệ thống tự động quay về trang xác nhận đơn hàng, nhận IPN và cập nhật trạng thái bên Quản trị thành **Đã thanh toán** / **Đang xử lý**.
+
+> **Lưu ý khi làm việc nhóm:** Tại một thời điểm, mỗi tài khoản SePay Sandbox chỉ nhận **1 IPN URL duy nhất**. Nếu nhiều thành viên dùng chung tài khoản test, người đang kiểm thử cần cập nhật lại IPN URL về link Ngrok của máy mình (và tránh commit đè link Ngrok cá nhân trong `config/sepay.php`).
+
+---
+
+## 6. Tài khoản & Mã giảm giá mẫu
 
 - **Đăng nhập:** `/dang-nhap`
   - **Quản trị viên:** `admin` / `admin123`
@@ -142,7 +189,7 @@ php -S localhost:8000 router.php
 
 ---
 
-## 6. Cấu hình Chatbot AI (Google Gemini API)
+## 7. Cấu hình Chatbot AI (Google Gemini API)
 
 1. Lấy API Key miễn phí tại `https://aistudio.google.com/apikey`.
 2. Copy `config/chatbot.local.example.php` thành `config/chatbot.local.php` (file này đã có trong `.gitignore` nên không bị đẩy lên GitHub).

@@ -36,6 +36,30 @@ function format_vn_date(?string $datetime): string
     return date('d/m/Y', $ts);
 }
 
+function format_vn_time(?string $datetime): string
+{
+    if (!$datetime) {
+        return '';
+    }
+    $ts = strtotime($datetime);
+    if (!$ts) {
+        return '';
+    }
+    return date('H:i:s', $ts);
+}
+
+function format_vn_datetime(?string $datetime): string
+{
+    if (!$datetime) {
+        return '';
+    }
+    $ts = strtotime($datetime);
+    if (!$ts) {
+        return $datetime;
+    }
+    return date('H:i:s d/m/Y', $ts);
+}
+
 function slugify(string $text): string
 {
     $map = [
@@ -152,9 +176,30 @@ function order_status_badge(string $status): string
 function payment_method_label(string $method): string
 {
     return match ($method) {
+        'sepay'         => 'Thanh toán trực tuyến SePay / VietQR',
         'bank_transfer' => 'Chuyển khoản ngân hàng trực tiếp',
         'cod'           => 'Thanh toán khi nhận hàng',
         default         => $method,
+    };
+}
+
+function payment_status_label(string $status): string
+{
+    return match ($status) {
+        'paid'    => 'Đã thanh toán',
+        'expired' => 'Hết hạn',
+        'failed'  => 'Thất bại',
+        default   => 'Chờ thanh toán',
+    };
+}
+
+function payment_status_badge(string $status): string
+{
+    return match ($status) {
+        'paid'    => 'badge-pay-paid',
+        'expired' => 'badge-pay-expired',
+        'failed'  => 'badge-pay-failed',
+        default   => 'badge-pay-unpaid',
     };
 }
 

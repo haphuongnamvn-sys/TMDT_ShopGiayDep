@@ -270,6 +270,10 @@ a:hover { text-decoration: underline; }
 .badge-shipping   { background: #e0f2fe; color: #0369a1; }
 .badge-completed  { background: #dcfce7; color: #166534; }
 .badge-cancelled  { background: #fee2e2; color: #991b1b; }
+.badge-pay-unpaid  { background: #fef3c7; color: #92400e; }
+.badge-pay-paid    { background: #dcfce7; color: #166534; }
+.badge-pay-expired { background: #fee2e2; color: #991b1b; }
+.badge-pay-failed  { background: #fee2e2; color: #991b1b; }
 .stock-ok  { color: var(--adm-green); font-weight: 600; }
 .stock-low { color: var(--adm-amber); font-weight: 600; }
 .stock-out { color: var(--adm-red); font-weight: 600; }
@@ -311,6 +315,62 @@ a:hover { text-decoration: underline; }
 .adm-btn-primary:hover { background: var(--adm-teal-dark); color: #fff; }
 .adm-btn-danger { background: #fee2e2; border-color: #fecaca; color: #b91c1c; }
 .adm-btn-danger:hover { background: #fecaca; }
+.adm-btn-disabled,
+.adm-btn:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+    pointer-events: auto;
+}
+.adm-btn-danger.adm-btn-disabled:hover,
+.adm-btn-danger:disabled:hover {
+    background: #fee2e2;
+}
+.adm-count-link {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 28px;
+    padding: 2px 9px;
+    border-radius: 999px;
+    background: #e0f2fe;
+    color: #0369a1;
+    font-weight: 700;
+    font-size: 12.5px;
+    text-decoration: none;
+    transition: background 0.15s ease, color 0.15s ease;
+}
+.adm-count-link:hover {
+    background: var(--adm-teal);
+    color: #fff;
+    text-decoration: none;
+}
+.adm-search-inline select {
+    padding: 7px 10px;
+    border: 1px solid #d1d5db;
+    border-radius: 6px;
+    font-size: 13px;
+    background: #fff;
+    font-family: inherit;
+}
+.adm-color-img-prev {
+    width: 38px;
+    height: 38px;
+    object-fit: contain;
+    border: 1px solid #e5e7eb;
+    border-radius: 6px;
+    background: #fff;
+    padding: 2px;
+    display: block;
+}
+.adm-color-img-select {
+    width: 100%;
+    padding: 7px 10px;
+    border: 1px solid #d1d5db;
+    border-radius: 6px;
+    font-size: 13px;
+    background: #fff;
+    font-family: inherit;
+}
 .adm-btn-sm { padding: 5px 10px; font-size: 12px; }
 .adm-btn-lg { padding: 11px 22px; font-size: 14px; border-radius: 8px; }
 .adm-btn-full { width: 100%; }

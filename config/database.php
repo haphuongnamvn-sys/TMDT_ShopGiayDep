@@ -111,7 +111,14 @@ class Database
 
     private static function ensureInitialized(PDO $pdo): void
     {
-        if (!self::tableExists($pdo, 'categories')) {
+        $needsSeed = !self::tableExists($pdo, 'categories')
+            || !self::tableExists($pdo, 'products')
+            || (
+                (int)$pdo->query("SELECT COUNT(*) FROM categories")->fetchColumn() === 0
+                && (int)$pdo->query("SELECT COUNT(*) FROM products")->fetchColumn() === 0
+                && (!self::tableExists($pdo, 'users') || (int)$pdo->query("SELECT COUNT(*) FROM users")->fetchColumn() === 0)
+            );
+        if ($needsSeed) {
             require_once __DIR__ . '/../database/seed.php';
             MapuSeeder::initialize($pdo);
             if (session_status() === PHP_SESSION_ACTIVE) {
@@ -149,6 +156,9 @@ class Database
 
         // 3. Nâng cấp & chuẩn hóa 1NF -> 2NF -> 3NF (nếu đang nâng cấp từ database MySQL phiên bản cũ)
         self::ensureNormalized3NFSchema($pdo);
+
+        // 3b. Bổ sung schema thanh toán trực tuyến SePay (an toàn, không mất dữ liệu đang có)
+        self::ensureSePaySchema($pdo);
 
         // 4. Đảm bảo giá & ảnh biến thể đầy đủ
         self::ensureVariantPricesAndImages($pdo);
@@ -330,6 +340,60 @@ class Database
             try {
                 $pdo->exec("ALTER TABLE posts ADD CONSTRAINT fk_post_author FOREIGN KEY (author_id) REFERENCES users(id) ON DELETE SET NULL");
             } catch (PDOException $e) {}
+        }
+    }
+
+    private static function ensureSePaySchema(PDO $pdo): void
+    {
+        $engine = ' ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci';
+
+        if (self::tableExists($pdo, 'orders')) {
+            $addedPaymentStatus = false;
+            if (!self::tableHasColumn($pdo, 'orders', 'payment_status')) {
+                $pdo->exec("ALTER TABLE orders ADD COLUMN payment_status VARCHAR(20) NOT NULL DEFAULT 'unpaid' AFTER status");
+                $addedPaymentStatus = true;
+            }
+            if (!self::tableHasColumn($pdo, 'orders', 'sepay_transaction_id')) {
+                $pdo->exec("ALTER TABLE orders ADD COLUMN sepay_transaction_id VARCHAR(100) NULL AFTER payment_status");
+            }
+            if (!self::tableHasColumn($pdo, 'orders', 'paid_at')) {
+                $pdo->exec("ALTER TABLE orders ADD COLUMN paid_at DATETIME NULL AFTER sepay_transaction_id");
+            }
+            if (!self::tableHasColumn($pdo, 'orders', 'payment_expires_at')) {
+                $pdo->exec("ALTER TABLE orders ADD COLUMN payment_expires_at DATETIME NULL AFTER paid_at");
+            }
+            if ($addedPaymentStatus) {
+                $pdo->exec("
+                    UPDATE orders
+                    SET payment_status = 'paid',
+                        paid_at = COALESCE(paid_at, created_at, NOW())
+                    WHERE status = 'completed'
+                      AND payment_method IN ('cod', 'bank_transfer')
+                      AND payment_status = 'unpaid'
+                ");
+            }
+            try {
+                $idxExists = (int)$pdo->query(
+                    "SELECT COUNT(*) FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'orders' AND INDEX_NAME = 'idx_orders_sepay_expire'"
+                )->fetchColumn();
+                if ($idxExists === 0) {
+                    $pdo->exec("ALTER TABLE orders ADD INDEX idx_orders_sepay_expire (payment_method, payment_status, payment_expires_at)");
+                }
+            } catch (PDOException $e) {}
+        }
+
+        if (!self::tableExists($pdo, 'payment_logs')) {
+            $pdo->exec("CREATE TABLE IF NOT EXISTS payment_logs (
+                id INT AUTO_INCREMENT PRIMARY KEY,
+                order_id INT NULL,
+                order_code VARCHAR(30) DEFAULT '',
+                transaction_id VARCHAR(100) NULL UNIQUE,
+                amount INT NOT NULL DEFAULT 0,
+                event_type VARCHAR(50) NOT NULL DEFAULT '',
+                raw_payload LONGTEXT,
+                created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+                CONSTRAINT fk_pl_order FOREIGN KEY (order_id) REFERENCES orders(id) ON DELETE SET NULL
+            )$engine");
         }
     }
 

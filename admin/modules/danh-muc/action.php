@@ -8,6 +8,10 @@ if ($act === 'save_category') {
     $parent = ($_POST['parent_id'] ?? '') !== '' ? (int)$_POST['parent_id'] : null;
     $desc   = trim((string)($_POST['description'] ?? ''));
 
+    if ($id > 0 && $parent === $id) {
+        $parent = null;
+    }
+
     if ($name !== '') {
         // Tự động sinh slug duy nhất từ tên danh mục
         $baseSlug = slugify($name);
@@ -35,7 +39,45 @@ if ($act === 'save_category') {
 
 if ($act === 'delete_category') {
     $id = (int)($_POST['id'] ?? 0);
+
+    $catStmt = $pdo->prepare("SELECT id, name FROM categories WHERE id = ? LIMIT 1");
+    $catStmt->execute([$id]);
+    $cat = $catStmt->fetch();
+
+    if (!$cat) {
+        flash_set('error', 'Danh mục không tồn tại hoặc đã bị xóa trước đó.');
+        redirect('quan-tri/danh-muc');
+    }
+
+    $childStmt = $pdo->prepare("SELECT COUNT(*) FROM categories WHERE parent_id = ?");
+    $childStmt->execute([$id]);
+    $childCount = (int)$childStmt->fetchColumn();
+
+    $prodStmt = $pdo->prepare("
+        SELECT COUNT(DISTINCT pc.product_id)
+        FROM product_categories pc
+        LEFT JOIN categories ch ON ch.id = pc.category_id
+        WHERE pc.category_id = ? OR ch.parent_id = ?
+    ");
+    $prodStmt->execute([$id, $id]);
+    $prodCount = (int)$prodStmt->fetchColumn();
+
+    if ($childCount > 0 || $prodCount > 0) {
+        $reasons = [];
+        if ($childCount > 0) {
+            $reasons[] = $childCount . ' danh mục con';
+        }
+        if ($prodCount > 0) {
+            $reasons[] = $prodCount . ' sản phẩm';
+        }
+        flash_set(
+            'error',
+            'Không thể xóa danh mục "' . $cat['name'] . '" vì đang có ' . implode(' và ', $reasons) . '. Vui lòng chuyển hoặc xóa các mục liên quan trước.'
+        );
+        redirect('quan-tri/danh-muc');
+    }
+
     $pdo->prepare("DELETE FROM categories WHERE id = ?")->execute([$id]);
-    flash_set('success', 'Đã xóa danh mục.');
+    flash_set('success', 'Đã xóa danh mục "' . $cat['name'] . '".');
     redirect('quan-tri/danh-muc');
 }

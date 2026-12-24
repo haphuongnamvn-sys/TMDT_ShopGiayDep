@@ -141,10 +141,27 @@ class MapuSeeder
                 subtotal INT NOT NULL DEFAULT 0,
                 total INT NOT NULL DEFAULT 0,
                 status VARCHAR(30) NOT NULL DEFAULT 'on_hold',
+                payment_status VARCHAR(20) NOT NULL DEFAULT 'unpaid',
+                sepay_transaction_id VARCHAR(100) NULL,
+                paid_at DATETIME NULL,
+                payment_expires_at DATETIME NULL,
                 note TEXT,
                 created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+                INDEX idx_orders_sepay_expire (payment_method, payment_status, payment_expires_at),
                 CONSTRAINT fk_order_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE SET NULL,
                 CONSTRAINT fk_order_coupon FOREIGN KEY (coupon_id) REFERENCES coupons(id) ON DELETE SET NULL
+            )$engine",
+
+            "CREATE TABLE IF NOT EXISTS payment_logs (
+                id INT AUTO_INCREMENT PRIMARY KEY,
+                order_id INT NULL,
+                order_code VARCHAR(30) DEFAULT '',
+                transaction_id VARCHAR(100) NULL UNIQUE,
+                amount INT NOT NULL DEFAULT 0,
+                event_type VARCHAR(50) NOT NULL DEFAULT '',
+                raw_payload LONGTEXT,
+                created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+                CONSTRAINT fk_pl_order FOREIGN KEY (order_id) REFERENCES orders(id) ON DELETE SET NULL
             )$engine",
 
             "CREATE TABLE IF NOT EXISTS order_items (
@@ -336,8 +353,14 @@ HTML;
                     'assets/images/products/hunter-running-den.png',
                     'assets/images/products/hunter-running-xanhduong.png',
                 ],
+                'color_images' => [
+                    'Xanh lá cây' => 'assets/images/products/hunter-running-xanhla.png',
+                    'Trắng'       => 'assets/images/products/hunter-running-trang.png',
+                    'Đen'         => 'assets/images/products/hunter-running-den.png',
+                    'Xanh dương'  => 'assets/images/products/hunter-running-xanhduong.png',
+                ],
                 'cats' => ['giay-the-thao', 'giay-chay-bo'],
-                'colors' => ['Đen', 'Trắng', 'Xanh dương', 'Xanh lá cây'],
+                'colors' => ['Xanh lá cây', 'Trắng', 'Đen', 'Xanh dương'],
                 'sizes' => ['39', '40', '41', '42'],
                 'desc' => $runningDesc,
             ],
@@ -354,8 +377,13 @@ HTML;
                     'assets/images/products/hunter-running-trang.png',
                     'assets/images/products/hunter-running-xanhduong.png',
                 ],
+                'color_images' => [
+                    'Xám'        => 'assets/images/products/hunter-running-nam.png',
+                    'Trắng'      => 'assets/images/products/hunter-running-trang.png',
+                    'Xanh dương' => 'assets/images/products/hunter-running-xanhduong.png',
+                ],
                 'cats' => ['giay-the-thao', 'giay-chay-bo'],
-                'colors' => ['Xám', 'Xanh dương', 'Trắng', 'Xanh lá cây'],
+                'colors' => ['Xám', 'Trắng', 'Xanh dương'],
                 'sizes' => ['39', '40', '41', '42', '43'],
                 'desc' => $runningDesc,
             ],
@@ -368,6 +396,10 @@ HTML;
                 'featured' => 1,
                 'image' => 'assets/images/products/hunter-jogging-den.png',
                 'gallery' => ['assets/images/products/hunter-jogging-den.png', 'assets/images/products/hunter-running-nam.png'],
+                'color_images' => [
+                    'Đen' => 'assets/images/products/hunter-jogging-den.png',
+                    'Xám' => 'assets/images/products/hunter-running-nam.png',
+                ],
                 'cats' => ['giay-the-thao', 'giay-chay-bo'],
                 'colors' => ['Đen', 'Xám'],
                 'sizes' => ['39', '40', '41', '42', '43'],
@@ -381,6 +413,10 @@ HTML;
                 'featured' => 1,
                 'image' => 'assets/images/products/hunter-pickleball.png',
                 'gallery' => ['assets/images/products/hunter-pickleball.png', 'assets/images/products/hunter-tennis.png'],
+                'color_images' => [
+                    'Xanh lá đậm' => 'assets/images/products/hunter-pickleball.png',
+                    'Xanh dương'  => 'assets/images/products/hunter-tennis.png',
+                ],
                 'cats' => ['giay-the-thao', 'giay-tap-luyen'],
                 'colors' => ['Xanh lá đậm', 'Xanh dương'],
                 'sizes' => ['39', '40', '41', '42', '43'],
@@ -393,7 +429,11 @@ HTML;
                 'stock' => 9,
                 'featured' => 1,
                 'image' => 'assets/images/products/hunter-tennis.png',
-                'gallery' => ['assets/images/products/hunter-tennis.png', 'assets/images/products/hunter-pickleball.png'],
+                'gallery' => ['assets/images/products/hunter-tennis.png', 'assets/images/products/hunter-nova-trang.png'],
+                'color_images' => [
+                    'Xanh dương' => 'assets/images/products/hunter-tennis.png',
+                    'Trắng'      => 'assets/images/products/hunter-nova-trang.png',
+                ],
                 'cats' => ['giay-the-thao', 'giay-tap-luyen'],
                 'colors' => ['Xanh dương', 'Trắng'],
                 'sizes' => ['39', '40', '41', '42', '43'],
@@ -406,7 +446,11 @@ HTML;
                 'stock' => 5,
                 'featured' => 1,
                 'image' => 'assets/images/products/hunter-cau-long.png',
-                'gallery' => ['assets/images/products/hunter-cau-long.png', 'assets/images/products/hunter-tennis.png'],
+                'gallery' => ['assets/images/products/hunter-cau-long.png', 'assets/images/products/hunter-jogging-den.png'],
+                'color_images' => [
+                    'Xanh dương' => 'assets/images/products/hunter-cau-long.png',
+                    'Đen'        => 'assets/images/products/hunter-jogging-den.png',
+                ],
                 'cats' => ['giay-the-thao', 'giay-tap-luyen'],
                 'colors' => ['Xanh dương', 'Đen'],
                 'sizes' => ['39', '40', '41', '42', '43'],
@@ -419,7 +463,16 @@ HTML;
                 'stock' => 8,
                 'featured' => 1,
                 'image' => 'assets/images/products/hunter-neo-nau.png',
-                'gallery' => ['assets/images/products/hunter-neo-nau.png', 'assets/images/products/hunter-nova-trang.png'],
+                'gallery' => [
+                    'assets/images/products/hunter-neo-nau.png',
+                    'assets/images/products/hunter-nova-trang.png',
+                    'assets/images/products/hunter-jogging-den.png',
+                ],
+                'color_images' => [
+                    'Nâu'   => 'assets/images/products/hunter-neo-nau.png',
+                    'Trắng' => 'assets/images/products/hunter-nova-trang.png',
+                    'Đen'   => 'assets/images/products/hunter-jogging-den.png',
+                ],
                 'cats' => ['giay-the-thao', 'giay-thoi-trang'],
                 'colors' => ['Nâu', 'Trắng', 'Đen'],
                 'sizes' => ['39', '40', '41', '42'],
@@ -432,7 +485,16 @@ HTML;
                 'stock' => 11,
                 'featured' => 1,
                 'image' => 'assets/images/products/hunter-street-xanh.png',
-                'gallery' => ['assets/images/products/hunter-street-xanh.png', 'assets/images/products/hunter-nova-trang.png'],
+                'gallery' => [
+                    'assets/images/products/hunter-street-xanh.png',
+                    'assets/images/products/hunter-nova-trang.png',
+                    'assets/images/products/hunter-jogging-den.png',
+                ],
+                'color_images' => [
+                    'Xanh dương' => 'assets/images/products/hunter-street-xanh.png',
+                    'Trắng'      => 'assets/images/products/hunter-nova-trang.png',
+                    'Đen'        => 'assets/images/products/hunter-jogging-den.png',
+                ],
                 'cats' => ['giay-the-thao', 'giay-thoi-trang'],
                 'colors' => ['Xanh dương', 'Trắng', 'Đen'],
                 'sizes' => ['39', '40', '41', '42', '43'],
@@ -446,6 +508,10 @@ HTML;
                 'featured' => 1,
                 'image' => 'assets/images/products/hunter-nova-trang.png',
                 'gallery' => ['assets/images/products/hunter-nova-trang.png', 'assets/images/products/hunter-jogging-den.png'],
+                'color_images' => [
+                    'Trắng' => 'assets/images/products/hunter-nova-trang.png',
+                    'Đen'   => 'assets/images/products/hunter-jogging-den.png',
+                ],
                 'cats' => ['giay-the-thao', 'giay-thoi-trang'],
                 'colors' => ['Trắng', 'Đen'],
                 'sizes' => ['40', '41', '42', '44'],
@@ -460,6 +526,10 @@ HTML;
                 'stock' => 4,
                 'featured' => 0,
                 'image' => 'assets/images/products/giay-tay-den.jpg',
+                'color_images' => [
+                    'Đen'     => 'assets/images/products/giay-tay-den.jpg',
+                    'Nâu đậm' => 'assets/images/products/giay-da-nau.jpg',
+                ],
                 'cats' => ['giay', 'giay-tay'],
                 'colors' => ['Đen', 'Nâu đậm'],
                 'sizes' => ['39', '40', '41', '42', '43'],
@@ -472,6 +542,11 @@ HTML;
                 'stock' => 17,
                 'featured' => 0,
                 'image' => 'assets/images/products/giay-da-nau.jpg',
+                'color_images' => [
+                    'Nâu'     => 'assets/images/products/giay-da-nau.jpg',
+                    'Nâu đậm' => 'assets/images/products/giay-da-nau.jpg',
+                    'Đen'     => 'assets/images/products/giay-tay-den.jpg',
+                ],
                 'cats' => ['giay', 'giay-tay'],
                 'colors' => ['Nâu', 'Nâu đậm', 'Đen'],
                 'sizes' => ['39', '40', '41', '42', '43'],
@@ -484,6 +559,10 @@ HTML;
                 'stock' => 6,
                 'featured' => 0,
                 'image' => 'assets/images/products/giay-da-nau.jpg',
+                'color_images' => [
+                    'Nâu đậm' => 'assets/images/products/giay-da-nau.jpg',
+                    'Đen'     => 'assets/images/products/giay-tay-den.jpg',
+                ],
                 'cats' => ['giay', 'giay-tay'],
                 'colors' => ['Nâu đậm', 'Đen'],
                 'sizes' => ['40', '41', '42', '43'],
@@ -496,6 +575,10 @@ HTML;
                 'stock' => 6,
                 'featured' => 0,
                 'image' => 'assets/images/products/giay-da-nau.jpg',
+                'color_images' => [
+                    'Nâu đậm' => 'assets/images/products/giay-da-nau.jpg',
+                    'Đen'     => 'assets/images/products/giay-tay-den.jpg',
+                ],
                 'cats' => ['giay', 'giay-da'],
                 'colors' => ['Nâu đậm', 'Đen'],
                 'sizes' => ['39', '40', '41', '42', '43'],
@@ -520,6 +603,10 @@ HTML;
                 'stock' => 5,
                 'featured' => 0,
                 'image' => 'assets/images/products/giay-luoi-da.jpg',
+                'color_images' => [
+                    'Nâu' => 'assets/images/products/giay-luoi-da.jpg',
+                    'Đen' => 'assets/images/products/giay-tay-den.jpg',
+                ],
                 'cats' => ['giay', 'giay-luoi'],
                 'colors' => ['Nâu', 'Đen'],
                 'sizes' => ['39', '40', '41', '42'],
@@ -900,8 +987,13 @@ HTML;
                 'stock' => 15,
                 'featured' => 0,
                 'image' => 'assets/images/products/hunter-street-xanh.png',
+                'color_images' => [
+                    'Xanh dương' => 'assets/images/products/hunter-street-xanh.png',
+                    'Trắng'      => 'assets/images/products/hunter-nova-trang.png',
+                    'Đen'        => 'assets/images/products/hunter-jogging-den.png',
+                ],
                 'cats' => ['giay-the-thao', 'giay-thoi-trang'],
-                'colors' => ['Trắng', 'Đen', 'Xanh dương'],
+                'colors' => ['Xanh dương', 'Trắng', 'Đen'],
                 'sizes' => ['39', '40', '41', '42', '43'],
             ],
             [
@@ -912,6 +1004,10 @@ HTML;
                 'stock' => 10,
                 'featured' => 0,
                 'image' => 'assets/images/products/giay-tay-den.jpg',
+                'color_images' => [
+                    'Đen'     => 'assets/images/products/giay-tay-den.jpg',
+                    'Nâu đậm' => 'assets/images/products/giay-da-nau.jpg',
+                ],
                 'cats' => ['giay', 'giay-tay'],
                 'colors' => ['Đen', 'Nâu đậm'],
                 'sizes' => ['39', '40', '41', '42', '43'],
@@ -920,10 +1016,12 @@ HTML;
 
         // Nạp bảng danh mục màu sắc chuẩn 3NF
         $colorIds = [];
-        $stmtColor = $pdo->prepare("INSERT INTO colors (name, hex_code) VALUES (?, ?)");
+        $stmtColor = $pdo->prepare("INSERT IGNORE INTO colors (name, hex_code) VALUES (?, ?)");
+        $stmtColorFind = $pdo->prepare("SELECT id FROM colors WHERE name = ? LIMIT 1");
         foreach ($colorMap as $cName => $cHex) {
             $stmtColor->execute([$cName, $cHex]);
-            $colorIds[$cName] = (int)$pdo->lastInsertId();
+            $stmtColorFind->execute([$cName]);
+            $colorIds[$cName] = (int)$stmtColorFind->fetchColumn();
         }
 
         $stmtProd = $pdo->prepare(
@@ -937,7 +1035,8 @@ HTML;
 
         $prodIds = [];
         foreach ($products as $p) {
-            $gallery = $p['gallery'] ?? [$p['image']];
+            $colorImages = $p['color_images'] ?? [];
+            $gallery = $p['gallery'] ?? array_values(array_unique(array_merge([$p['image']], array_values($colorImages))));
             $shortDesc = "Sản phẩm chính hãng Giày - dép Mapu. Thiết kế tinh tế, chất liệu cao cấp, ôm chân êm ái và bền bỉ theo thời gian.";
             $desc = $p['desc'] ?? (
                 "<h3>" . htmlspecialchars($p['name']) . " – Chính hãng Giày - dép Mapu</h3>"
@@ -980,10 +1079,11 @@ HTML;
             foreach ($p['colors'] as $idx => $colorName) {
                 if (!isset($colorIds[$colorName])) {
                     $stmtColor->execute([$colorName, $colorMap[$colorName] ?? '#222222']);
-                    $colorIds[$colorName] = (int)$pdo->lastInsertId();
+                    $stmtColorFind->execute([$colorName]);
+                    $colorIds[$colorName] = (int)$stmtColorFind->fetchColumn();
                 }
                 $cid = $colorIds[$colorName];
-                $varImg = $gallery[$idx] ?? $p['image'];
+                $varImg = $colorImages[$colorName] ?? $p['image'];
                 foreach ($p['sizes'] as $size) {
                     $sizeExtra = 0;
                     if (is_numeric($size)) {
@@ -1006,28 +1106,7 @@ HTML;
         $stmtCoupon->execute(['MAPU50K', 'fixed', 50000, 500000]);
         $stmtCoupon->execute(['FREESHIP', 'fixed', 30000, 200000]);
 
-        // 5. Đơn hàng mẫu (giống mục 2.6, 3.7, 3.9 báo cáo)
-        $stmtOrder = $pdo->prepare(
-            "INSERT INTO orders (order_code, user_id, customer_name, customer_email, customer_phone, shipping_address, shipping_city, payment_method, subtotal, total, status, created_at)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
-        );
-        $stmtOI = $pdo->prepare(
-            "INSERT INTO order_items (order_id, product_id, product_name, color_name, size_label, price, quantity, line_total)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?)"
-        );
-
-        $sampleOrders = [
-            ['#72',  $custId, 'Nguyễn Văn A', 'khachhang@mapu.vn', '0338 715 287', '80/50 Xuân Phương, Nam Từ Liêm, Hà Nội', 'Hà Nội', 'bank_transfer', 765000,  'completed', '2026-08-20 10:15:00', 'giay-thoi-trang-bitis-hunter-street', "Giày Thời Trang Biti's Hunter Street", 'Trắng', '41'],
-            ['#287', $custId, 'Nguyễn Văn A', 'khachhang@mapu.vn', '0338 715 287', '80/50 Xuân Phương, Nam Từ Liêm, Hà Nội', 'Hà Nội', 'bank_transfer', 1035000, 'completed', '2026-08-27 06:40:00', 'giay-chay-bo-bitis-hunter-running-nam', "Giày Chạy Bộ Biti's Hunter Running Nam", 'Xám', '42'],
-            ['#299', $custId, 'Nguyễn Văn A', 'khachhang@mapu.vn', '0338 715 287', '80/50 Xuân Phương, Nam Từ Liêm, Hà Nội', 'Hà Nội', 'cod',           765000,  'completed', '2026-08-27 11:20:00', 'giay-thoi-trang-bitis-hunter-street', "Giày Thời Trang Biti's Hunter Street", 'Xanh dương', '40'],
-            ['#324', $custId, 'Nguyễn Văn A', 'khachhang@mapu.vn', '0338 715 287', '80/50 Xuân Phương, Nam Từ Liêm, Hà Nội', 'Hà Nội', 'bank_transfer', 850000,  'on_hold',   '2026-08-27 23:54:00', 'giay-thoi-trang-bitis-hunter-neo', "Giày Thời Trang Biti's Hunter Neo", 'Nâu', '40'],
-        ];
-
-        foreach ($sampleOrders as $o) {
-            $stmtOrder->execute([$o[0], $o[1], $o[2], $o[3], $o[4], $o[5], $o[6], $o[7], $o[8], $o[8], $o[9], $o[10]]);
-            $oid = (int)$pdo->lastInsertId();
-            $stmtOI->execute([$oid, $prodIds[$o[11]], $o[12], $o[13], $o[14], $o[8], 1, $o[8]]);
-        }
+        // 5. Không nạp sẵn đơn hàng mẫu cũ (#72, #287, #299, #324) để tránh sinh lại dữ liệu thanh toán thủ công cũ
 
         // 6. Đánh giá gần đây (giống mục 2.1 báo cáo)
         $stmtRev = $pdo->prepare("INSERT INTO reviews (product_id, user_id, author_name, rating, comment, created_at) VALUES (?, ?, ?, ?, ?, ?)");

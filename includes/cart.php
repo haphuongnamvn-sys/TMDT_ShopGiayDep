@@ -336,3 +336,200 @@ function cart_get_detailed(PDO $pdo): array
         'total'       => $total,
     ];
 }
+
+/**
+ * Thiết lập phiên "Đặt hàng ngay" tạm thời (ghi đè $_SESSION['buy_now'], KHÔNG đụng giỏ hàng chính)
+ */
+function buy_now_set(PDO $pdo, int $productId, int $qty = 1, string $color = '', string $size = ''): array
+{
+    $qty = max(1, min(99, $qty));
+    $stmt = $pdo->prepare("SELECT * FROM products WHERE id = ? AND status = 'published' LIMIT 1");
+    $stmt->execute([$productId]);
+    $product = $stmt->fetch();
+    if (!$product) {
+        return ['ok' => false, 'message' => 'Sản phẩm không tồn tại hoặc ngừng kinh doanh.'];
+    }
+
+    $variant = null;
+    if ($color !== '' || $size !== '') {
+        $vStmt = $pdo->prepare("
+            SELECT pv.*, c.name AS color_name, c.hex_code AS color_hex
+            FROM product_variants pv
+            JOIN colors c ON c.id = pv.color_id
+            WHERE pv.product_id = ? AND c.name = ? AND pv.size_label = ?
+            LIMIT 1
+        ");
+        $vStmt->execute([$productId, $color, $size]);
+        $variant = $vStmt->fetch() ?: null;
+        if (!$variant) {
+            return ['ok' => false, 'message' => 'Biến thể màu sắc / kích thước bạn chọn không tồn tại.'];
+        }
+    } else {
+        $vStmt = $pdo->prepare("
+            SELECT pv.*, c.name AS color_name, c.hex_code AS color_hex
+            FROM product_variants pv
+            JOIN colors c ON c.id = pv.color_id
+            WHERE pv.product_id = ?
+            ORDER BY pv.id ASC
+            LIMIT 1
+        ");
+        $vStmt->execute([$productId]);
+        $variant = $vStmt->fetch() ?: null;
+        if ($variant) {
+            $color = (string)$variant['color_name'];
+            $size  = (string)$variant['size_label'];
+        }
+    }
+
+    $availableStock = $variant ? (int)$variant['stock'] : (int)$product['stock'];
+    if ($availableStock <= 0) {
+        return ['ok' => false, 'message' => 'Biến thể sản phẩm hiện đã hết hàng.'];
+    }
+    if ($qty > $availableStock) {
+        return ['ok' => false, 'message' => 'Số lượng yêu cầu vượt quá tồn kho hiện có (' . $availableStock . ').'];
+    }
+
+    $unitPrice = ($variant && (int)($variant['price'] ?? 0) > 0)
+        ? (int)$variant['price']
+        : (int)($product['sale_price'] ?: $product['price']);
+    $img = ($variant && !empty($variant['image'])) ? (string)$variant['image'] : (string)$product['image'];
+
+    $_SESSION['buy_now'] = [
+        'key'        => cart_make_key($productId, $color, $size),
+        'product_id' => $productId,
+        'variant_id' => $variant ? (int)$variant['id'] : null,
+        'name'       => (string)$product['name'],
+        'slug'       => (string)$product['slug'],
+        'image'      => $img,
+        'color'      => $color,
+        'size'       => $size,
+        'price'      => $unitPrice,
+        'qty'        => $qty,
+    ];
+    unset($_SESSION['buy_now_coupon_code']);
+
+    return [
+        'ok'       => true,
+        'message'  => 'Đang chuyển sang trang thanh toán...',
+        'redirect' => url('thanh-toan?mode=buy_now'),
+    ];
+}
+
+function buy_now_clear(): void
+{
+    unset($_SESSION['buy_now'], $_SESSION['buy_now_coupon_code']);
+}
+
+/**
+ * Lấy thông tin chi tiết & tính tiền cho phiên "Đặt hàng ngay" (tách biệt hoàn toàn giỏ hàng chính)
+ */
+function buy_now_get_detailed(PDO $pdo): array
+{
+    $entry = $_SESSION['buy_now'] ?? null;
+    if (!is_array($entry) || empty($entry['product_id'])) {
+        return [
+            'items'       => [],
+            'count'       => 0,
+            'subtotal'    => 0,
+            'coupon_id'   => null,
+            'coupon_code' => '',
+            'discount'    => 0,
+            'total'       => 0,
+        ];
+    }
+
+    $pid = (int)$entry['product_id'];
+    $stmt = $pdo->prepare("SELECT * FROM products WHERE id = ? AND status = 'published' LIMIT 1");
+    $stmt->execute([$pid]);
+    $product = $stmt->fetch();
+    if (!$product) {
+        buy_now_clear();
+        return ['items' => [], 'count' => 0, 'subtotal' => 0, 'coupon_id' => null, 'coupon_code' => '', 'discount' => 0, 'total' => 0];
+    }
+
+    $img = (string)$product['image'];
+    $maxStock = (int)$product['stock'];
+    $variantPrice = 0;
+    $colorName = (string)($entry['color'] ?? '');
+    $sizeLabel = (string)($entry['size'] ?? '');
+    $variantId = !empty($entry['variant_id']) ? (int)$entry['variant_id'] : null;
+
+    if ($variantId !== null) {
+        $vStmt = $pdo->prepare("
+            SELECT pv.*, c.name AS color_name
+            FROM product_variants pv
+            JOIN colors c ON c.id = pv.color_id
+            WHERE pv.id = ? AND pv.product_id = ?
+            LIMIT 1
+        ");
+        $vStmt->execute([$variantId, $pid]);
+        $v = $vStmt->fetch();
+        if (!$v) {
+            buy_now_clear();
+            return ['items' => [], 'count' => 0, 'subtotal' => 0, 'coupon_id' => null, 'coupon_code' => '', 'discount' => 0, 'total' => 0];
+        }
+        if (!empty($v['image'])) {
+            $img = (string)$v['image'];
+        }
+        $maxStock = (int)$v['stock'];
+        $variantPrice = (int)($v['price'] ?? 0);
+        $colorName = (string)$v['color_name'];
+        $sizeLabel = (string)$v['size_label'];
+    }
+
+    if ($maxStock <= 0) {
+        buy_now_clear();
+        return ['items' => [], 'count' => 0, 'subtotal' => 0, 'coupon_id' => null, 'coupon_code' => '', 'discount' => 0, 'total' => 0];
+    }
+
+    $unitPrice = $variantPrice > 0 ? $variantPrice : (int)($product['sale_price'] ?: $product['price']);
+    $qty = min($maxStock, max(1, (int)($entry['qty'] ?? 1)));
+    $lineTotal = $unitPrice * $qty;
+    $subtotal = $lineTotal;
+
+    $items = [[
+        'key'        => cart_make_key($pid, $colorName, $sizeLabel),
+        'product_id' => $pid,
+        'variant_id' => $variantId,
+        'name'       => (string)$product['name'],
+        'slug'       => (string)$product['slug'],
+        'image'      => $img,
+        'color'      => $colorName,
+        'size'       => $sizeLabel,
+        'price'      => $unitPrice,
+        'qty'        => $qty,
+        'max_stock'  => $maxStock,
+        'line_total' => $lineTotal,
+    ]];
+
+    $couponCode = (string)($_SESSION['buy_now_coupon_code'] ?? '');
+    $discount = 0;
+    $couponData = null;
+
+    if ($couponCode !== '' && $subtotal > 0) {
+        $cStmt = $pdo->prepare("SELECT * FROM coupons WHERE UPPER(code) = UPPER(?) AND is_active = 1 LIMIT 1");
+        $cStmt->execute([$couponCode]);
+        $couponData = $cStmt->fetch() ?: null;
+        if ($couponData && $subtotal >= (int)$couponData['min_order']) {
+            if ($couponData['discount_type'] === 'percent') {
+                $discount = (int)round($subtotal * ((int)$couponData['discount_value'] / 100));
+            } else {
+                $discount = min($subtotal, (int)$couponData['discount_value']);
+            }
+        } else {
+            $couponData = null;
+        }
+    }
+
+    $total = max(0, $subtotal - $discount);
+
+    return [
+        'items'       => $items,
+        'count'       => $qty,
+        'subtotal'    => $subtotal,
+        'coupon_id'   => $couponData ? (int)$couponData['id'] : null,
+        'coupon_code' => $couponData ? (string)$couponData['code'] : '',
+        'discount'    => $discount,
+        'total'       => $total,
+    ];
+}

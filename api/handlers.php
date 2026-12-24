@@ -77,6 +77,15 @@ if ($routePath === '/api/cart' && $_SERVER['REQUEST_METHOD'] === 'POST') {
         exit;
     }
 
+    if ($action === 'buy_now') {
+        $pid   = (int)($_POST['product_id'] ?? 0);
+        $qty   = (int)($_POST['qty'] ?? 1);
+        $color = trim((string)($_POST['color'] ?? ''));
+        $size  = trim((string)($_POST['size'] ?? ''));
+        echo json_encode(buy_now_set($pdo, $pid, $qty, $color, $size), JSON_UNESCAPED_UNICODE);
+        exit;
+    }
+
     $buildCartPayload = function () use ($pdo): array {
         $detail = cart_get_detailed($pdo);
         $itemsMap = [];

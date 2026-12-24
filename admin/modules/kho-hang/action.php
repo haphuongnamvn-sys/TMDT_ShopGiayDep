@@ -17,7 +17,9 @@ if (isset($_GET['export']) && $_GET['export'] === 'inventory') {
     ")->fetchAll();
     foreach ($rows as $r) {
         $label = $r['name'] . ' - ' . $r['color_name'] . ', ' . $r['size_label'];
-        fputcsv($out, [$label, $r['sku'], $r['stock'] > 0 ? 'Con hang' : 'Het hang', $r['stock']]);
+        $qtyVal = (int)$r['stock'];
+        $statusTxt = $qtyVal > 3 ? 'Con hang' : ($qtyVal > 0 ? 'Sap het hang' : 'Het hang');
+        fputcsv($out, [$label, $r['sku'], $statusTxt, $qtyVal]);
     }
     fclose($out);
     exit;
@@ -37,14 +39,25 @@ if ($act === 'update_variant_stock') {
         $sum = (int)$sumStmt->fetchColumn();
         $pdo->prepare("UPDATE products SET stock = ? WHERE id = ?")->execute([$sum, $pid]);
     }
+    $stockState = $qty > 3 ? 'ok' : ($qty > 0 ? 'low' : 'out');
     if ($isAjax) {
         $sendAdminJson([
-            'ok'       => true,
-            'message'  => 'Đã lưu số lượng tồn kho (' . $qty . ').',
-            'stock'    => $qty,
-            'in_stock' => $qty > 0,
+            'ok'          => true,
+            'message'     => 'Đã lưu số lượng tồn kho (' . $qty . ').',
+            'stock'       => $qty,
+            'in_stock'    => $qty > 0,
+            'stock_state' => $stockState,
         ]);
     }
-    flash_set('success', 'Đã cập nhật tồn kho biến thể.');
-    redirect('quan-tri/kho-hang');
+    flash_set('success', 'Đã lưu số lượng tồn kho (' . $qty . ').');
+    $retParams = ['tab' => 'inventory'];
+    $retIq = trim((string)($_POST['return_iq'] ?? ''));
+    $retStatus = trim((string)($_POST['return_stock_status'] ?? ''));
+    if ($retIq !== '') {
+        $retParams['iq'] = $retIq;
+    }
+    if ($retStatus !== '') {
+        $retParams['stock_status'] = $retStatus;
+    }
+    redirect('quan-tri/san-pham?' . http_build_query($retParams));
 }

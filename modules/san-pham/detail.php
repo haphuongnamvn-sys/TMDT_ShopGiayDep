@@ -29,10 +29,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $color = trim((string)($_POST['color'] ?? ''));
         $size  = trim((string)($_POST['size'] ?? ''));
         $qty   = max(1, (int)($_POST['qty'] ?? 1));
-        $res   = cart_add($pdo, $pid, $qty, $color, $size);
-        if ($postAction === 'buy_now' && $res['ok']) {
-            redirect('thanh-toan');
+        if ($postAction === 'buy_now') {
+            $res = buy_now_set($pdo, $pid, $qty, $color, $size);
+            if ($res['ok']) {
+                redirect('thanh-toan?mode=buy_now');
+            }
+            flash_set('error', $res['message']);
+            redirect('san-pham/' . $product['slug']);
         }
+        $res = cart_add($pdo, $pid, $qty, $color, $size);
         flash_set($res['ok'] ? 'success' : 'error', $res['message']);
         redirect('san-pham/' . $product['slug']);
     }
@@ -215,9 +220,9 @@ require __DIR__ . '/../layout/header.php';
                                         class="color-swatch <?= $i === 0 ? 'active' : '' ?>"
                                         data-color="<?= e($c['name']) ?>"
                                         data-image="<?= e($c['image']) ?>"
-                                        style="background-color: <?= e($c['hex']) ?>;"
                                         title="<?= e($c['name']) ?>">
-                                    <span class="swatch-check">&#10003;</span>
+                                    <span class="swatch-dot" style="background-color: <?= e($c['hex']) ?>;"></span>
+                                    <span class="swatch-name"><?= e($c['name']) ?></span>
                                 </button>
                             <?php $i++; endforeach; ?>
                         </div>
