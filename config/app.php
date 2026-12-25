@@ -11,7 +11,7 @@ define('SITE_EMAIL', 'contact@mapu.vn');
 define('SITE_CONTACT_EMAIL', 'hotro@mapu.vn');
 define('SITE_HOURS', 'Thứ 2 – Chủ nhật: 08:00 – 22:00');
 
-// Đường dẫn đăng nhập quản trị ẩn (tương đương WPS Hide Login trong báo cáo Chương 4.2)
+// Đường dẫn đăng nhập quản trị ẩn (bảo vệ khu vực quản trị)
 // Truy cập /wp-admin hoặc /admin khi chưa đăng nhập sẽ trả về 404.
 // Chỉ truy cập được trang đăng nhập quản trị qua: BASE_URL/haui
 define('ADMIN_LOGIN_SLUG', 'haui');

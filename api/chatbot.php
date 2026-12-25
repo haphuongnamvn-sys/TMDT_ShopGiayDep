@@ -3,7 +3,7 @@
  * API JSON Chatbot Tư vấn sản phẩm MAPU sử dụng Google Gemini API + Dữ liệu thật từ MySQL (RAG)
  * Route: POST /api/chatbot
  *
- * - Giữ nguyên 17 bảng CSDL chuẩn 3NF (không tạo thêm bảng, lịch sử lưu trên trình duyệt)
+ * - Giữ nguyên 18 bảng CSDL chuẩn 3NF (không tạo thêm bảng, lịch sử lưu trên trình duyệt)
  * - API Key chỉ đọc ở phía server PHP, không bao giờ lộ ra trình duyệt
  * - Đọc danh mục, sản phẩm còn hàng, biến thể màu/size/giá và mã giảm giá từ CSDL để tư vấn chính xác
  */
